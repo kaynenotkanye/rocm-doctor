@@ -68,15 +68,18 @@ class CliHarness(unittest.TestCase):
 class ArgumentValidation(CliHarness):
     def test_rejected_combinations(self):
         model_rule = "use --target llama.cpp --deep --model GGUF together"
+        any_model_rule = ("use --target llama.cpp --deep --model GGUF or "
+                          "--target peft --deep --mode qlora --model DIR together")
+        peft_model_rule = "use --target peft --deep --mode qlora --model DIR together"
         cases = [
-            (["--model", "m.gguf"], model_rule),
+            (["--model", "m.gguf"], any_model_rule),
             (["--target", "llama.cpp", "--model", "m.gguf"], model_rule),
             (["--target", "llama.cpp", "--deep"], model_rule),
             (["--target", "llama.cpp", "--deep", "--model", ""], model_rule),
-            (["--target", "pytorch", "--model", "m.gguf"], model_rule),
-            (["--target", "pytorch", "--deep", "--model", "m.gguf"], model_rule),
-            (["--deep", "--model", "m.gguf"], model_rule),
-            (["--list-targets", "--deep", "--model", "m.gguf"], model_rule),
+            (["--target", "pytorch", "--model", "m.gguf"], any_model_rule),
+            (["--target", "pytorch", "--deep", "--model", "m.gguf"], any_model_rule),
+            (["--deep", "--model", "m.gguf"], any_model_rule),
+            (["--list-targets", "--deep", "--model", "m.gguf"], any_model_rule),
             (["--deep"], "--deep requires --target"),
             (["--list-targets", "--deep"], "--deep requires --target"),
             (["--target-path", "/opt"], "--target-path requires --target llama.cpp"),
@@ -90,8 +93,14 @@ class ArgumentValidation(CliHarness):
             (["--mode", "lora"], "--mode requires --target peft"),
             (["--target", "pytorch", "--mode", "lora"], "--mode requires --target peft"),
             (["--target", "peft", "--deep"], "--target peft --deep requires --mode"),
-            (["--target", "peft", "--mode", "qlora"], "invalid choice: 'qlora'"),
-            (["--target", "peft", "--deep", "--mode", "lora", "--model", "m"], model_rule),
+            (["--target", "peft", "--mode", "fft"], "invalid choice: 'fft'"),
+            (["--target", "peft", "--deep", "--mode", "lora", "--model", "m"], peft_model_rule),
+            (["--target", "peft", "--deep", "--mode", "qlora"], peft_model_rule),
+            (["--target", "peft", "--deep", "--mode", "qlora", "--model", ""], peft_model_rule),
+            (["--target", "peft", "--mode", "qlora", "--model", "m"], peft_model_rule),
+            (["--target", "peft", "--model", "m"], peft_model_rule),
+            (["--target", "llama.cpp", "--deep", "--mode", "qlora", "--model", "m.gguf"],
+             "--mode requires --target peft"),
             (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp"),
         ]
         for args, message in cases:
@@ -176,11 +185,15 @@ class Routing(CliHarness):
 
     def test_peft_arguments(self):
         cases = [
-            (["--target", "peft"], (None,), {"deep": False, "mode": None}),
-            (["--target", "peft", "--mode", "lora"], (None,), {"deep": False, "mode": "lora"}),
-            (["--target", "peft", "--python", "/venv/bin/python"], ("/venv/bin/python",), {"deep": False, "mode": None}),
+            (["--target", "peft"], (None,), {"deep": False, "mode": None, "model": None}),
+            (["--target", "peft", "--mode", "lora"], (None,), {"deep": False, "mode": "lora", "model": None}),
+            (["--target", "peft", "--mode", "qlora"], (None,), {"deep": False, "mode": "qlora", "model": None}),
+            (["--target", "peft", "--python", "/venv/bin/python"], ("/venv/bin/python",),
+             {"deep": False, "mode": None, "model": None}),
             (["--target", "peft", "--python", "/venv/bin/python", "--deep", "--mode", "lora", "--json"],
-             ("/venv/bin/python",), {"deep": True, "mode": "lora"}),
+             ("/venv/bin/python",), {"deep": True, "mode": "lora", "model": None}),
+            (["--target", "peft", "--deep", "--mode", "qlora", "--model", "/models/qwen"], (None,),
+             {"deep": True, "mode": "qlora", "model": "/models/qwen"}),
         ]
         for args, positional, keywords in cases:
             with self.subTest(args=args):
@@ -299,6 +312,8 @@ class TextOutput(CliHarness):
             (["--target", "pytorch", "--deep"], "pytorch", ["Functional PyTorch verdict: ready"]),
             (["--target", "peft"], "peft", enumeration),
             (["--target", "peft", "--deep", "--mode", "lora"], "peft", ["Functional PEFT verdict: ready"]),
+            (["--target", "peft", "--deep", "--mode", "qlora", "--model", "m"], "peft",
+             ["Functional PEFT verdict: ready"]),
         ]
         for args, target, tail in cases:
             with self.subTest(args=args):

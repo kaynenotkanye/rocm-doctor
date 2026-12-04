@@ -10,7 +10,7 @@ The current CLI version is **0.4.0**. The implemented milestones were validated 
 | [MVP-4](MVP-4.md) | Implemented | 0.4.0 | `pytorch` environment and HIP device checks with an optional GPU forward and backward probe |
 | [MVP-5](MVP-5.md) | Deferred | TBD | ComfyUI installation, dependency, and GPU visibility diagnostics |
 | [MVP-6](MVP-6.md) | In progress | TBD | Language-model LoRA fine-tuning smoke test |
-| [MVP-6.5](MVP-6.5.md) | Planned | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
+| [MVP-6.5](MVP-6.5.md) | In progress | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
 | [MVP-7](MVP-7.md) | Planned | TBD | Diffusers environment checks and an optional local GPU denoising step |
 
 MVP-5, MVP-6, MVP-6.5, and MVP-7 each reuse MVP-4’s PyTorch checks.
