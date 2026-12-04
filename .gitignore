@@ -1,0 +1,18 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+/.venv/
+/venv/
+
+# Build and packaging output
+/build/
+/dist/
+*.egg-info/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# macOS metadata
+.DS_Store

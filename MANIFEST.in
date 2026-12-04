@@ -1,0 +1,3 @@
+include Justfile src/__main__.py
+include MVP-1.md PACKAGING.md SPECS.md ROADMAP.md
+recursive-include tests test_*.py
