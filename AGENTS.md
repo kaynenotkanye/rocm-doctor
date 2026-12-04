@@ -45,12 +45,14 @@ Pinned versions record what has been tested. They are not requirements.
 - MVP-1 to MVP-4 are implemented and validated on the MI300X (version 0.4.0).
 - MVP-5 (ComfyUI) is deferred.
 - **MVP-6 (LoRA, `--target peft --mode lora`) is in progress.** The code and tests were written on the Mac but have not run against real libraries or a GPU. See "Implementation status" and "Open decisions" in `MVP-6.md`.
-- **MVP-6.5 (QLoRA)** is planned. The reference model is `Qwen/Qwen2.5-0.5B-Instruct`: Apache 2.0, not gated, about 1 GB. Users may pass other models through `--model`, but only this one is validated. The planned 4-bit backend is `bitsandbytes`, which needs a feasibility check on the droplet first. Fallbacks are listed in `MVP-6.5.md`.
+- **MVP-6.5 (QLoRA, `--mode qlora --model DIR`)** is in progress. The code, tests, and droplet scripts were written on the Mac and have not run against real libraries or a GPU. The reference model is `Qwen/Qwen2.5-0.5B-Instruct`: Apache 2.0, not gated, about 1 GB. Users may pass other models through `--model`, but only this one is validated. The planned 4-bit backend is `bitsandbytes`, which needs a feasibility check on the droplet first. Fallbacks are listed in `MVP-6.5.md`.
 - MVP-7 (Diffusers) is planned. Its deep probe needs a local Stable Diffusion pipeline. A tiny randomly initialized pipeline would avoid a multi-GB download. Check before choosing a real model, because some are gated or licensed under CreativeML OpenRAIL.
 
-## Next droplet session (MVP-6)
+## Next droplet session (MVP-6 and MVP-6.5 together)
 
-1. Run `scripts/pytorch/install.sh` (a required first step), then `scripts/peft/install.sh`. Both use `.venv-pytorch`. Record the Transformers and PEFT versions.
-2. Run `rocm-doctor --target peft --python <venv>/bin/python --deep --mode lora --json`. Fix any API mismatches in `peft_worker.py`, which has never run against the real libraries.
-3. Settle the open decisions in `MVP-6.md` from what you observe: precision, timeouts, model size, and version pins. The environment layout is settled: PEFT is installed into `.venv-pytorch`, on top of the pinned ROCm PyTorch.
-4. If time allows, run the MVP-6.5 `bitsandbytes` feasibility check (see `MVP-6.5.md`) in the same session.
+The maintainer runs MVP-6 and MVP-6.5 in one session, so the droplet is provisioned and destroyed once.
+
+1. Clone the repository on the droplet and run `scripts/droplet/mvp6-session.sh`. It installs PyTorch, PEFT, and `bitsandbytes` into `.venv-pytorch`, stages the Qwen reference model, runs ROCm Doctor (LoRA and QLoRA) and `scripts/qlora/feasibility.sh`, and saves logs plus a `.tar.gz` under `session-logs/`. See "Droplet session" in `MVP-6.5.md`.
+2. Fix any API mismatches in `peft_worker.py` and the feasibility script. Neither has run against the real libraries. Re-run only the failing steps.
+3. Settle the open decisions in `MVP-6.md` and `MVP-6.5.md` from the results: precision, timeouts, model size, version pins, the `bitsandbytes` build, and the model staging location.
+4. If `bitsandbytes` fails the feasibility check, work through the fallbacks in "Quantization backend" in `MVP-6.5.md`.

@@ -5,6 +5,9 @@ __pycache__/
 /.venv-pytorch/
 /venv/
 
+# Droplet session logs
+/session-logs/
+
 # Build and packaging output
 /build/
 /dist/

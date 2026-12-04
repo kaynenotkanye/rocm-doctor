@@ -26,7 +26,9 @@ LORA_RESULT = {"mode": "lora", "device": "cuda:0", "dtype": "float32", "operatio
                "adapter_changed": 8, "frozen_changed": [], "tensor_devices": ["cuda:0"], "device_index": 0}
 
 
-class PeftTests(unittest.TestCase):
+class PeftBase(unittest.TestCase):
+    """Fake environments, a fake local model, and report helpers shared by the PEFT tests."""
+
     @classmethod
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory(prefix="rocm doctor peft ")
@@ -36,7 +38,7 @@ class PeftTests(unittest.TestCase):
         version = f"python{sys.version_info.major}.{sys.version_info.minor}"
         cls.python = {}
         for name, modules in [("full", ("torch", "transformers", "peft")), ("no peft", ("torch", "transformers")),
-                              ("empty", ())]:
+                              ("qlora", ("torch", "transformers", "peft", "bitsandbytes")), ("empty", ())]:
             environment = root / name
             venv.create(environment, symlinks=True)
             site = environment / "lib" / version / "site-packages"
@@ -44,6 +46,11 @@ class PeftTests(unittest.TestCase):
                 source = FAKE_TORCH if module == "torch" else FAKE_PACKAGE.format(name=module, version=f"{module}-test")
                 (site / f"{module}.py").write_text(source)
             cls.python[name] = str(environment / "bin" / "python")
+        cls.model = root / "models" / "tiny model"
+        cls.model.mkdir(parents=True)
+        (cls.model / "config.json").write_text('{"model_type": "qwen2", "architectures": ["Qwen2ForCausalLM"]}')
+        (cls.model / "model.safetensors").write_bytes(b"weights")
+        cls.root = root
 
     def setUp(self):
         env = patch.dict(os.environ, {"ROCM_TEST_TORCH": "ready", "ROCM_TEST_PEFT": "ready"})
@@ -60,15 +67,17 @@ class PeftTests(unittest.TestCase):
     def statuses(self, report):
         return {finding["id"]: finding["status"] for finding in report["findings"]}
 
-    def lora_probe(self, outcome, **extra):
+    def lora_probe(self, outcome, expected=("lora", ("0",)), **extra):
         """Use the real inspection workers but return a canned LoRA worker result."""
         def probe(executable, mode, *args, timeout):
             if mode == "inspect":
-                return run_peft_probe(executable, mode, timeout=timeout)
-            self.assertEqual((mode, args), ("lora", ("0",)))
+                return run_peft_probe(executable, mode, *args, timeout=timeout)
+            self.assertEqual((mode, args), expected)
             return {**LORA_RESULT, "outcome": outcome, **extra}
         return probe
 
+
+class PeftTests(PeftBase):
     def test_environment_ready(self):
         report = self.report()
         self.assertEqual(report["exit_code"], 0)
@@ -97,7 +106,7 @@ class PeftTests(unittest.TestCase):
                 if message == "import failed":
                     self.assertIn("dependency unavailable", failure["evidence"][0])
                 self.assertEqual(report["findings"][-1]["status"], "SKIP")
-                self.assertIn("importable transformers and peft", report["findings"][-1]["message"])
+                self.assertIn("importable transformers, peft", report["findings"][-1]["message"])
 
     def test_pytorch_failures_are_reused(self):
         report = self.report("empty", deep=True, mode="lora")
@@ -158,7 +167,7 @@ class PeftTests(unittest.TestCase):
 
         def slow(executable, mode, *args, timeout):
             if mode == "inspect":
-                return run_peft_probe(executable, mode, timeout=timeout)
+                return run_peft_probe(executable, mode, *args, timeout=timeout)
             with patch("rocm_doctor.pytorch.files") as files:
                 files.return_value.joinpath.return_value.read_text.return_value = "import time; time.sleep(10)"
                 return run_peft_probe(executable, mode, *args, timeout=0.1)
@@ -179,6 +188,106 @@ class PeftTests(unittest.TestCase):
     def test_deep_requires_mode(self):
         with self.assertRaises(ValueError):
             check_peft({"findings": []}, self.python["full"], deep=True)
+
+
+class QloraTests(PeftBase):
+    """QLoRA mode: the bitsandbytes backend check, local model validation, and the 4-bit training step."""
+
+    def qlora(self, environment="qlora", model=None, probe=None, **options):
+        options.setdefault("deep", True)
+        if probe is not None:
+            options["probe"] = probe
+        return self.report(environment, mode="qlora", model=str(model or self.model), **options)
+
+    def qlora_probe(self, outcome, **extra):
+        return self.lora_probe(outcome, expected=("qlora", ("0", str(self.model))), **extra)
+
+    def test_environment_includes_backend(self):
+        report = self.report("qlora", mode="qlora")
+        self.assertEqual(report["exit_code"], 0)
+        backend = next(f for f in report["findings"] if f["id"] == "peft.bitsandbytes")
+        self.assertEqual(backend["status"], "PASS")
+        self.assertIn("bitsandbytes-test imported (4-bit quantization backend)", backend["message"])
+        self.assertIn("--deep --mode qlora --model DIR", report["findings"][-1]["message"])
+        self.assertIsNone(report["peft"]["model"])
+        lora = self.report("qlora")
+        self.assertNotIn("peft.bitsandbytes", self.statuses(lora))
+
+    def test_backend_failures(self):
+        for environment, case, message in [("full", "ready", "absent"), ("qlora", "broken-bitsandbytes", "import failed")]:
+            with self.subTest(environment=environment), patch.dict(os.environ, {"ROCM_TEST_PEFT": case}):
+                report = self.qlora(environment)
+                self.assertEqual(report["exit_code"], 1)
+                backend = next(f for f in report["findings"] if f["id"] == "peft.bitsandbytes")
+                self.assertEqual(backend["status"], "FAIL")
+                self.assertIn(message, backend["message"])
+                self.assertIn("importable transformers, peft, bitsandbytes", report["findings"][-1]["message"])
+
+    def test_model_failures(self):
+        no_config = self.root / "models" / "no config"
+        no_config.mkdir()
+        (no_config / "model.safetensors").write_bytes(b"weights")
+        bad_config = self.root / "models" / "bad config"
+        bad_config.mkdir()
+        (bad_config / "config.json").write_text("[1, 2")
+        pickle_only = self.root / "models" / "pickle only"
+        pickle_only.mkdir()
+        (pickle_only / "config.json").write_text("{}")
+        (pickle_only / "pytorch_model.bin").write_bytes(b"weights")
+        for path, message in [(self.root / "missing", "not found"), (no_config, "config.json"),
+                              (bad_config, "config.json"), (pickle_only, "No .safetensors")]:
+            with self.subTest(path=path.name):
+                report = self.qlora(model=path)
+                self.assertEqual(report["exit_code"], 1)
+                model = next(f for f in report["findings"] if f["id"] == "peft.model")
+                self.assertEqual(model["status"], "FAIL")
+                self.assertIn(message, model["message"])
+                self.assertIn("never downloads", " ".join(model["remediation"]))
+                self.assertIn("usable local model", report["findings"][-1]["message"])
+
+    def test_qlora_pass(self):
+        report = self.qlora(probe=self.qlora_probe("ready", quantized_layers=168, compute_dtype="bfloat16"))
+        self.assertEqual(report["exit_code"], 0)
+        self.assertEqual(report["verification_level"], "functional-peft")
+        functional = report["findings"][-1]
+        self.assertEqual((functional["id"], functional["status"]), ("peft.functional", "PASS"))
+        self.assertIn("QLoRA forward, backward and optimizer step passed", functional["message"])
+        self.assertIn("quantized_layers: 168", functional["evidence"])
+        model = report["peft"]["model"]
+        self.assertEqual((model["path"], model["model_type"]), (str(self.model), "qwen2"))
+        self.assertEqual(model["weights"], [{"file": "model.safetensors", "bytes": 7}])
+
+    def test_qlora_failures(self):
+        for outcome, status, code, message in [
+            ("load", "FAIL", 1, "4-bit failed"),
+            ("not-quantized", "FAIL", 1, "no 4-bit layers"),
+            ("placement", "FAIL", 1, "CPU fallback"),
+            ("non-finite-loss", "FAIL", 1, "QLoRA training loss was not finite"),
+            ("indeterminate", "ERROR", 3, "could not be confirmed"),
+        ]:
+            with self.subTest(outcome=outcome):
+                report = self.qlora(probe=self.qlora_probe(outcome, error="RuntimeError: backend"))
+                self.assertEqual(report["exit_code"], code)
+                functional = report["findings"][-1]
+                self.assertEqual(functional["status"], status)
+                self.assertIn(message, functional["message"])
+                self.assertEqual(functional["evidence"][0], "RuntimeError: backend")
+
+    def test_invalid_arguments(self):
+        for options in [dict(deep=True, mode="qlora"), dict(deep=True, mode="lora", model=str(self.model)),
+                        dict(mode="full")]:
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                check_peft({"findings": []}, self.python["qlora"], **options)
+
+    def test_real_worker_qlora_mode(self):
+        with patch.dict(os.environ, {"ROCM_TEST_TORCH": "cpu"}):
+            result = run_peft_probe(self.python["qlora"], "qlora", "0", str(self.model), timeout=20)
+        self.assertEqual(result["outcome"], "non-hip")
+        result = run_peft_probe(self.python["qlora"], "qlora", "0", str(self.model), timeout=20)
+        self.assertEqual(result["outcome"], "import")
+        self.assertIn("AutoModelForCausalLM", result["error"])
+        inspection = run_peft_probe(self.python["qlora"], "inspect", "transformers", "bitsandbytes", timeout=20)
+        self.assertEqual(sorted(inspection["packages"]), ["bitsandbytes", "transformers"])
 
 
 @unittest.skipUnless(os.environ.get("ROCM_DOCTOR_CPU_PYTHON"),
