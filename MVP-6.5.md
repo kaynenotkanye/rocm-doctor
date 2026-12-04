@@ -1,12 +1,12 @@
 # MVP-6.5 — Language-model QLoRA fine-tuning on ROCm
 
-Status: In progress (code written on macOS, not yet validated on an AMD GPU) | Depends on MVP-4 and [MVP-6](MVP-6.md). Does not depend on MVP-5 (ComfyUI, deferred).
+Status: Implemented and validated on AMD Linux. Depends on MVP-4 and [MVP-6](MVP-6.md).
 
 ## Objective
 
 Verify whether a specific Python environment can perform a minimal single-GPU QLoRA step, which is adapter training on a 4-bit quantized base model. This extends the `peft` target from MVP-6. It is a separate milestone because the quantization backend (for example `bitsandbytes`) is the most fragile part on ROCm and needs its own evidence for backend support and GPU execution. Keep the validated backend matrix narrow until more combinations have been exercised.
 
-Proposed CLI:
+CLI usage:
 
 ```sh
 rocm-doctor --target peft --python /opt/ml/.venv/bin/python --mode qlora
@@ -17,9 +17,9 @@ rocm-doctor --target peft --python /opt/ml/.venv/bin/python --deep --mode qlora 
 
 ## Quantization backend
 
-The planned backend is `bitsandbytes` with 4-bit NF4 quantization. Its ROCm support is newer and less proven than its NVIDIA support, and it has not yet been verified on the target system (AMD Instinct MI300X, gfx942, ROCm 7.2).
+The validated backend is the Linux x86-64 PyPI wheel for `bitsandbytes` 0.50.2 with 4-bit NF4 (NormalFloat4) storage. It passed the standalone GPU feasibility check and the training probe. See [Live validation](#live-validation) for the tested environment.
 
-**Prerequisite:** Before implementation, confirm on the GPU droplet that the pinned `bitsandbytes` version installs alongside the ROCm PyTorch build, loads the reference model in 4-bit, and completes one LoRA training step on the GPU.
+For another environment, run `scripts/qlora/feasibility.sh` to confirm that the backend loads the reference model in 4-bit and completes one LoRA training step on the GPU.
 
 If that check fails, try these fallbacks in order. Each one also needs the same verification on ROCm before it is adopted.
 
@@ -53,11 +53,9 @@ Use fixtures and CLI integration tests for unsupported backends, missing models,
 
 ## Implementation status
 
-Written and tested on macOS without a GPU:
-
 - **CLI:** `--mode qlora` for `--target peft`. Without `--deep`, it adds the `bitsandbytes` package check to the PEFT environment checks. `--deep --mode qlora` requires `--model DIR`. `--model` is rejected for the `peft` target in every other case.
 - **Model check (`peft.model`):** before loading, ROCm Doctor checks that the directory exists, has a valid `config.json`, and has `.safetensors` weights. Pickle-based `.bin` weights are not accepted, because loading them can run code. The report records the path, model type, and weight file sizes.
-- **Training probe (`qlora` mode of `peft_worker.py`):** loads the model with `bitsandbytes` 4-bit NF4 on the selected HIP device, offline, with `local_files_only`, `use_safetensors`, and no remote code. It confirms that the model contains 4-bit layers and that they are on the GPU, adds LoRA adapters, and runs the same forward, backward, and optimizer step checks as MVP-6. It reports these failures as separate outcomes: 4-bit loading failed (likely an unsupported backend), no 4-bit layers (not quantized), CPU fallback, failed training checks, and indeterminate (4-bit layers could not be identified). An indeterminate result is an ERROR, not a pass.
+- The **training probe** in `peft_worker.py` loads local safetensors through `bitsandbytes` on one HIP device with Hub access, Hub kernels, and remote model code disabled. It verifies that the 4-bit layers hold packed NF4 weights on the selected GPU. During the training forward pass it records which 4-bit layers ran and checks the devices of their inputs and outputs. It reuses the MVP-6 forward, backward, and optimizer checks. Missing or unpacked 4-bit layers, off-device tensors, and failed training checks produce distinct failures. The probe reports an error if it cannot identify any exercised 4-bit layer.
 - **Tests:** `tests/test_peft.py` covers the backend check, model directory failures, each QLoRA outcome, timeouts, and argument rules, using fake packages.
 - **Scripts:**
   - `scripts/qlora/install.sh` adds `bitsandbytes` to `.venv-pytorch`, after `scripts/peft/install.sh`, and keeps the ROCm torch in place.
@@ -65,7 +63,37 @@ Written and tested on macOS without a GPU:
   - `scripts/qlora/feasibility.sh` checks `bitsandbytes` on the GPU independently of ROCm Doctor, in increasing steps: versions, 4-bit quantize and dequantize, a 4-bit linear layer, 4-bit model loading, a forward pass, and one LoRA training step. It stops at the first failure. This is the prerequisite check from "Quantization backend".
   - `scripts/droplet/mvp6-session.sh` runs the whole MVP-6 and MVP-6.5 droplet session (see below).
 
-Not yet verified: nothing in this milestone has run against real `bitsandbytes`, Transformers, or PEFT, or on a GPU. The bitsandbytes calls in the probe and the feasibility script come from its documented API and are unverified on ROCm.
+## Probe bounds
+
+Package inspection is limited to 60 seconds and the deep worker to 300 seconds. Each worker can return up to 256 KiB of captured output. The deep worker runs one batch of two synthetic 16-token sequences on the first visible HIP device and writes no checkpoints. Memory use depends on the supplied model.
+
+## Live validation
+
+On 2026-12-04 UTC, the probe ran on Ubuntu 24.04.5 LTS with kernel `6.8.0-151-generic`, system ROCm `10.0.0`, and an AMD Instinct MI300X VF (`gfx942`). It reused the MVP-6 environment with Python 3.12.3, PyTorch `2.14.1+rocm7.2` (HIP `7.2.53211`), Transformers `5.26.0`, PEFT `0.22.0`, and Accelerate `1.16.0`. The only package added for the GPU run was `bitsandbytes` `0.50.2`.
+
+The verified model was [`Qwen/Qwen2.5-0.5B-Instruct` at revision `7ae557604adf67be50417f59c2c2f167def9a775`](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/7ae557604adf67be50417f59c2c2f167def9a775). The staging script verified SHA-256 `fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe` for the 988,097,824-byte `model.safetensors`.
+
+| Check | Observed result | Exit |
+|---|---|---|
+| QLoRA environment | Imported Transformers, PEFT, and bitsandbytes and selected the MI300X VF | 0 |
+| Standalone feasibility | NF4 quantization and dequantization, a 4-bit linear layer, model load, forward pass, and training step passed | 0 |
+| Deep QLoRA probe | All 168 NF4 layers ran on `cuda:0` with `bfloat16` compute and double quantization disabled. Loss was 15.315644, gradients were finite, 96 adapter tensors changed, and the frozen weights stayed unchanged. | 0 |
+| Missing model directory | Reported `peft.model` failure and skipped training | 1 |
+| No visible HIP devices | With `HIP_VISIBLE_DEVICES=-1`, reported zero visible devices and skipped training | 1 |
+| Deep LoRA regression | The MVP-6 LoRA probe still passed in the shared environment | 0 |
+
+The deep QLoRA invocation took about 22 seconds end to end, with about 15 seconds in the training worker. The feasibility check and deep QLoRA probe passed with fresh Hugging Face caches. The first feasibility attempt reached model loading, where Transformers tried to resolve the optional `aiter-rope` Hub kernel. Setting `USE_HUB_KERNELS=0` let the local load complete offline with the same backend. All 68 unit and CLI tests passed with the real-library CPU LoRA test enabled.
+
+These commands reproduce the run from the [MVP-6 environment](MVP-6.md#live-validation). Stage the model once with `scripts/models/fetch-qwen.sh` or reuse a staged copy.
+
+```sh
+BITSANDBYTES_SPEC=bitsandbytes==0.50.2 scripts/qlora/install.sh
+scripts/qlora/feasibility.sh "$HOME/models/Qwen2.5-0.5B-Instruct"
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python \
+  --deep --mode qlora --model "$HOME/models/Qwen2.5-0.5B-Instruct" --json
+```
+
+The version above records the tested environment. The doctor reports the versions it finds in the workload interpreter.
 
 ## Droplet session
 
@@ -82,7 +110,7 @@ It ends with a per-step summary and a `.tar.gz` of the logs to copy back.
 
 ## Open decisions
 
-Settle these on the droplet. The current values are provisional and marked `PROVISIONAL` in the code.
+The current defaults remain provisional pending maintainer review of the live results.
 
 | Decision | Provisional value | Where |
 |---|---|---|

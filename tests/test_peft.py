@@ -1,15 +1,18 @@
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import venv
 
 from rocm_doctor.checks import summarize
 from rocm_doctor.peft import check_peft, run_peft_probe
+from rocm_doctor import peft_worker
 
 from test_pytorch import FAKE_TORCH
 
@@ -234,8 +237,14 @@ class QloraTests(PeftBase):
         pickle_only.mkdir()
         (pickle_only / "config.json").write_text("{}")
         (pickle_only / "pytorch_model.bin").write_bytes(b"weights")
+        no_weight_file = self.root / "models" / "no weight file"
+        no_weight_file.mkdir()
+        (no_weight_file / "config.json").write_text("{}")
+        (no_weight_file / "model.safetensors").mkdir()
+        (no_weight_file / "missing.safetensors").symlink_to(no_weight_file / "missing")
         for path, message in [(self.root / "missing", "not found"), (no_config, "config.json"),
-                              (bad_config, "config.json"), (pickle_only, "No .safetensors")]:
+                              (bad_config, "config.json"), (pickle_only, "No .safetensors"),
+                              (no_weight_file, "No .safetensors")]:
             with self.subTest(path=path.name):
                 report = self.qlora(model=path)
                 self.assertEqual(report["exit_code"], 1)
@@ -261,6 +270,7 @@ class QloraTests(PeftBase):
         for outcome, status, code, message in [
             ("load", "FAIL", 1, "4-bit failed"),
             ("not-quantized", "FAIL", 1, "no 4-bit layers"),
+            ("unpacked-weights", "FAIL", 1, "packed NF4 weights"),
             ("placement", "FAIL", 1, "CPU fallback"),
             ("non-finite-loss", "FAIL", 1, "QLoRA training loss was not finite"),
             ("indeterminate", "ERROR", 3, "could not be confirmed"),
@@ -288,6 +298,50 @@ class QloraTests(PeftBase):
         self.assertIn("AutoModelForCausalLM", result["error"])
         inspection = run_peft_probe(self.python["qlora"], "inspect", "transformers", "bitsandbytes", timeout=20)
         self.assertEqual(sorted(inspection["packages"]), ["bitsandbytes", "transformers"])
+
+    def test_qlora_worker_requires_packed_weights_and_exercised_gpu_layers(self):
+        gpu = "cuda:0"
+
+        class Linear4bit:
+            @contextmanager
+            def register_forward_hook(self, hook):
+                self.hook = hook
+                yield
+                self.hook = None
+
+        layer = Linear4bit()
+        base = SimpleNamespace(config=SimpleNamespace(model_type="qwen2", vocab_size=128), modules=lambda: [layer])
+        torch = SimpleNamespace(bfloat16="bfloat16", uint8="uint8", manual_seed=lambda seed: None)
+        packages = {
+            "bitsandbytes.nn": SimpleNamespace(Linear4bit=Linear4bit),
+            "peft": SimpleNamespace(LoraConfig=dict, get_peft_model=lambda model, config: model),
+            "transformers": SimpleNamespace(
+                BitsAndBytesConfig=dict,
+                AutoModelForCausalLM=SimpleNamespace(from_pretrained=lambda *args, **kwargs: base)),
+        }
+
+        for weight_dtype, output_device, expected in [
+            ("bfloat16", gpu, "unpacked-weights"),
+            ("uint8", None, "indeterminate"),
+            ("uint8", "cpu", "placement"),
+            ("uint8", gpu, "ready"),
+        ]:
+            with self.subTest(weight_dtype=weight_dtype, output_device=output_device):
+                layer.weight = SimpleNamespace(device=gpu, dtype=weight_dtype,
+                                               quant_state=SimpleNamespace(quant_type="nf4"))
+
+                def train_step(result, *args):
+                    if output_device is not None:
+                        layer.hook(layer, (SimpleNamespace(device=gpu),), SimpleNamespace(device=output_device))
+                    result["outcome"] = "ready"
+
+                result = {}
+                with patch.dict(sys.modules, packages), patch.object(peft_worker, "train_step", train_step):
+                    peft_worker.qlora_step(result, torch, gpu, str(self.model), {"": 0})
+                self.assertEqual(result["outcome"], expected)
+                if weight_dtype == "uint8":
+                    self.assertEqual(result["quantized_layers_exercised"], int(output_device is not None))
+                    self.assertIsNone(layer.hook)
 
 
 @unittest.skipUnless(os.environ.get("ROCM_DOCTOR_CPU_PYTHON"),

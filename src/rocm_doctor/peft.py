@@ -1,6 +1,7 @@
 """Probe Transformers, PEFT, and optionally a LoRA or QLoRA training step, in the workload's interpreter."""
 import json
 from pathlib import Path
+from stat import S_ISREG
 import subprocess
 
 from .pytorch import finding_adder, inspect_pytorch, run_pytorch_probe, run_worker
@@ -109,14 +110,23 @@ def inspect_model(path, add):
     except (OSError, ValueError) as exc:
         add("model", "FAIL", f"Model config.json is missing or invalid in {directory}", [str(exc)], remedy)
         return None
-    weights = sorted(directory.glob("*.safetensors"))
+    weights = []
+    for weight in sorted(directory.glob("*.safetensors")):
+        try:
+            info = weight.stat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            add("model", "FAIL", f"Cannot inspect weights at {weight}", [str(exc)], remedy)
+            return None
+        if S_ISREG(info.st_mode):
+            weights.append({"file": weight.name, "bytes": info.st_size})
     if not weights:
         # Pickle-based .bin weights can run code when loaded, so only safetensors are accepted.
         add("model", "FAIL", f"No .safetensors weights in {directory}", remedy=remedy)
         return None
     identity = dict(path=str(directory), model_type=config.get("model_type"),
-                    architectures=config.get("architectures"),
-                    weights=[{"file": weight.name, "bytes": weight.stat().st_size} for weight in weights])
+                    architectures=config.get("architectures"), weights=weights)
     add("model", "PASS", f"Local model {identity['model_type'] or 'of unknown type'} at {directory}",
         [f"{weight['file']}: {weight['bytes']} bytes" for weight in identity["weights"]])
     return identity
@@ -127,6 +137,7 @@ MESSAGES = {
     "non-hip": "training worker loaded a PyTorch build without HIP",
     "load": "Loading the model in 4-bit failed; the quantization backend may not support this GPU",
     "not-quantized": "The loaded model has no 4-bit layers; the quantization backend did not quantize it",
+    "unpacked-weights": "The loaded 4-bit layers do not all contain packed NF4 weights",
     "compute": "training step failed",
     "synchronize": "GPU synchronization failed after the training step",
     "adapter": "adapter setup did not leave only adapter weights trainable",
@@ -139,7 +150,8 @@ MESSAGES = {
     "indeterminate": "GPU execution of the 4-bit layers could not be confirmed",
 }
 EVIDENCE = ("dtype", "compute_dtype", "operations", "loss", "trainable_parameters", "frozen_parameters",
-            "quantized_layers", "adapter_changed", "tensor_devices")
+            "quantized_layers", "quantized_devices", "quantized_layers_exercised", "quantized_activation_devices",
+            "adapter_changed", "tensor_devices")
 
 
 def report_functional(result, selected, label, add):

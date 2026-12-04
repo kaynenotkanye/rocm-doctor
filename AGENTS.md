@@ -45,7 +45,7 @@ Pinned versions record what has been tested. They are not requirements.
 - MVP-1 to MVP-4 are implemented and validated on the MI300X (version 0.4.0).
 - MVP-5 (ComfyUI) is deferred.
 - **MVP-6 (LoRA, `--target peft --mode lora`) is implemented and validated on the MI300X.** See "Live validation" and "Open decisions" in `MVP-6.md` for the tested package versions and provisional defaults.
-- **MVP-6.5 (QLoRA, `--mode qlora --model DIR`)** is in progress. The code, tests, and droplet scripts were written on the Mac and have not run against real libraries or a GPU. The reference model is `Qwen/Qwen2.5-0.5B-Instruct`: Apache 2.0, not gated, about 1 GB. Users may pass other models through `--model`, but only this one is validated. The planned 4-bit backend is `bitsandbytes`, which needs a feasibility check on the droplet first. Fallbacks are listed in `MVP-6.5.md`.
+- **MVP-6.5 (QLoRA, `--mode qlora --model DIR`) is implemented and validated on the MI300X.** The tested combination uses `bitsandbytes` 0.50.2 and `Qwen/Qwen2.5-0.5B-Instruct`. Users may pass other local models through `--model`. See "Live validation" and "Open decisions" in `MVP-6.5.md`.
 - MVP-7 (Diffusers) is planned. Its deep probe needs a local Stable Diffusion pipeline. A tiny randomly initialized pipeline would avoid a multi-GB download. Check before choosing a real model, because some are gated or licensed under CreativeML OpenRAIL.
 
 ## Combined droplet script (MVP-6 and MVP-6.5)
@@ -55,6 +55,6 @@ The MVP-6 checkpoint used the PyTorch and PEFT installers and ran the LoRA check
 The maintainer runs MVP-6 and MVP-6.5 in one session, so the droplet is provisioned and destroyed once.
 
 1. Clone the repository on the droplet and run `scripts/droplet/mvp6-session.sh`. It installs PyTorch, PEFT, and `bitsandbytes` into `.venv-pytorch`, stages the Qwen reference model, runs ROCm Doctor (LoRA and QLoRA) and `scripts/qlora/feasibility.sh`, and saves logs plus a `.tar.gz` under `session-logs/`. See "Droplet session" in `MVP-6.5.md`.
-2. Fix any API mismatches in `peft_worker.py` and the feasibility script. Neither has run against the real libraries. Re-run only the failing steps.
+2. Compare the results with the live validation records. Investigate and re-run any failing steps.
 3. Settle the open decisions in `MVP-6.md` and `MVP-6.5.md` from the results: precision, timeouts, model size, version pins, the `bitsandbytes` build, and the model staging location.
 4. If `bitsandbytes` fails the feasibility check, work through the fallbacks in "Quantization backend" in `MVP-6.5.md`.
