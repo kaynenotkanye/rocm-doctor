@@ -39,7 +39,6 @@ Pinned versions record what has been tested. They are not requirements.
 - **Explain plainly.** Define terms such as QLoRA, quantization backend, and characterization tests the first time they come up. Say clearly what you verified and what you are going from memory on.
 - **Git: the maintainer stages and commits.** Never run `git add` or `git commit`, and never write commit messages. Leave all changes unstaged in the working tree and summarize what changed, so the maintainer can review, stage, and commit with their own messages. The maintainer also pushes, opens PRs, and merges.
 - **Branches:** use one branch for related work, never `main`, and don't create several. After a merge, switch back to `main`, fast-forward it, and delete the local branch when asked.
-- Ignore the `RSAAuthentication` warning that `git fetch` prints. It comes from `~/.ssh/config` and is harmless.
 
 ## Milestone state (as of 2026-12-04)
 
