@@ -126,7 +126,8 @@ class Diagnostics(unittest.TestCase):
 class RuntimeDiscovery(unittest.TestCase):
     def test_prefix_and_conflicting_versions(self):
         with tempfile.TemporaryDirectory() as temp:
-            opt = Path(temp)
+            # Resolve symlinked temp roots, such as /var -> /private/var on macOS, to match the reported library paths.
+            opt = Path(temp).resolve()
             custom = opt / "custom prefix"
             system = opt / "rocm"
             for prefix, version in ((custom, "6.4"), (system, "7.0")):

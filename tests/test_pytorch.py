@@ -87,7 +87,8 @@ class PyTorchTests(unittest.TestCase):
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory(prefix="rocm doctor pytorch ")
         cls.addClassCleanup(temp.cleanup)
-        cls.root = Path(temp.name)
+        # Resolve symlinked temp roots, such as /var -> /private/var on macOS, to match the prefix Python reports.
+        cls.root = Path(temp.name).resolve()
         cls.environments = [cls.root / name for name in ("workload", "wrong environment")]
         for environment in cls.environments:
             venv.create(environment, symlinks=True)
