@@ -44,11 +44,13 @@ Pinned versions record what has been tested. They are not requirements.
 
 - MVP-1 to MVP-4 are implemented and validated on the MI300X (version 0.4.0).
 - MVP-5 (ComfyUI) is deferred.
-- **MVP-6 (LoRA, `--target peft --mode lora`) is in progress.** The code and tests were written on the Mac but have not run against real libraries or a GPU. See "Implementation status" and "Open decisions" in `MVP-6.md`.
+- **MVP-6 (LoRA, `--target peft --mode lora`) is implemented and validated on the MI300X.** See "Live validation" and "Open decisions" in `MVP-6.md` for the tested package versions and provisional defaults.
 - **MVP-6.5 (QLoRA, `--mode qlora --model DIR`)** is in progress. The code, tests, and droplet scripts were written on the Mac and have not run against real libraries or a GPU. The reference model is `Qwen/Qwen2.5-0.5B-Instruct`: Apache 2.0, not gated, about 1 GB. Users may pass other models through `--model`, but only this one is validated. The planned 4-bit backend is `bitsandbytes`, which needs a feasibility check on the droplet first. Fallbacks are listed in `MVP-6.5.md`.
 - MVP-7 (Diffusers) is planned. Its deep probe needs a local Stable Diffusion pipeline. A tiny randomly initialized pipeline would avoid a multi-GB download. Check before choosing a real model, because some are gated or licensed under CreativeML OpenRAIL.
 
-## Next droplet session (MVP-6 and MVP-6.5 together)
+## Combined droplet script (MVP-6 and MVP-6.5)
+
+The MVP-6 checkpoint used the PyTorch and PEFT installers and ran the LoRA check independently. Wait for maintainer direction before running the combined script.
 
 The maintainer runs MVP-6 and MVP-6.5 in one session, so the droplet is provisioned and destroyed once.
 

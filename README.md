@@ -1,17 +1,18 @@
 # ROCm Doctor
 
-ROCm Doctor checks ROCm configuration on Linux and reports whether HIP can see your AMD GPU. It also checks installed llama.cpp and PyTorch environments and can verify GPU execution with an opt-in probe.
+ROCm Doctor checks ROCm configuration on Linux and reports whether HIP can see your AMD GPU. It also checks llama.cpp, PyTorch, and LoRA fine-tuning environments and can verify GPU execution with an opt-in probe.
 
 The tool was developed for Ubuntu GPU droplets in the **AMD Developer Cloud (powered by DigitalOcean)**. The [core validation record](#core-validation-on-the-development-server) covers an Ubuntu droplet with an AMD Instinct MI300X. Compatibility on other configurations is unverified.
 
 The CLI requires Python 3.12+ and uses only the standard library. Target checks use your existing llama.cpp executables or PyTorch environment. Checks run offline. The setup helpers use the network to obtain source code or packages.
 
-Version 0.4.0 supports two targets in addition to the core checks. See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md).
+See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone and reporting details.
 
 | Target | Default checks | Opt-in probe |
 |---|---|---|
 | [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
 | [`pytorch`](#check-a-pytorch-environment) | Inspect the Python environment, PyTorch build, and visible HIP devices | `--deep` verifies GPU forward computation and gradients |
+| [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | `--deep --mode lora` verifies one LoRA training step |
 
 ## Quick start
 
@@ -119,3 +120,16 @@ rocm-doctor --target pytorch --python /opt/ml/.venv/bin/python --deep --json
 Omit `--python` to use the interpreter running ROCm Doctor. Point `--python` at the Python executable that runs your workload, especially if PyTorch is installed in a virtual environment. The report shows the Python prefix, PyTorch version, HIP build version and visible devices. PyTorch uses names like `cuda:0` for AMD GPUs in its HIP builds.
 
 With `--deep`, the CLI selects the first visible HIP device and runs a small FP32 forward and backward pass. It verifies GPU tensor placement, synchronization, the computed output and gradients. The default inspection has a 20-second timeout and the separate computation worker has a 60-second timeout. On the MI300X, PyTorch `2.14.1+rocm7.2` reported HIP `7.2.53211` and passed both checks. See the [PyTorch validation record](MVP-4.md#live-validation).
+
+## Check a PEFT environment for LoRA
+
+LoRA (low-rank adaptation) fine-tunes a model by training small adapter weights while keeping the base weights frozen. To set up the probe on Ubuntu 24.04, ensure `python3.12-venv` is installed, then run these commands from the repository root.
+
+```sh
+scripts/pytorch/install.sh
+scripts/peft/install.sh
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python --deep --mode lora --json
+```
+
+For an existing workload environment, pass its interpreter with `--python`. The default check reports the PyTorch HIP devices and whether Transformers and PEFT can be imported. The deep check builds a tiny model in memory and runs one forward pass, backward pass, and optimizer step on the first visible HIP device. It checks for finite loss and gradients, updated adapter weights, and unchanged base weights. The offline probe uses synthetic inputs and generates its own model weights. See the [MVP-6 specification](MVP-6.md).
