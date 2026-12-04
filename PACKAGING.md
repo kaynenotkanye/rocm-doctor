@@ -50,6 +50,7 @@ rocm-doctor/
 ├── MVP-4.md
 ├── MVP-5.md
 ├── MVP-6.md
+├── MVP-6.5.md
 ├── MVP-7.md
 ├── BACKLOG.md
 ├── PACKAGING.md
