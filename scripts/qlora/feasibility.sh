@@ -28,7 +28,7 @@ if [[ ! -x $venv_dir/bin/python ]]; then
     exit 1
 fi
 
-export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 USE_HUB_KERNELS=0
 timeout 900s "$venv_dir/bin/python" -I - "$model_dir" <<'PY'
 import json
 import sys

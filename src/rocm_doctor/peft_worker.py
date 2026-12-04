@@ -14,6 +14,7 @@ import json
 import math
 import os
 import sys
+from contextlib import ExitStack
 
 # PROVISIONAL probe parameters. These are open decisions to settle on the AMD GPU droplet (see "Open decisions" in
 # MVP-6.md and MVP-6.5.md). They are deliberately small so each step is fast and needs little memory.
@@ -32,8 +33,9 @@ QLORA_COMPUTE_DTYPE = "bfloat16"
 
 
 def offline():
-    # Fail instead of contacting the Hugging Face Hub if anything tries to.
-    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1")
+    # Transformers can otherwise try to resolve an optional Hub kernel even for local weights.
+    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
+                      USE_HUB_KERNELS="0")
 
 
 def inspect(result, names):
@@ -130,13 +132,12 @@ def lora_step(result, torch, device, synchronize=lambda: None):
 
 
 def quantized_layers(model):
-    """Count bitsandbytes 4-bit linear layers and the devices holding their weights, or None if unknown."""
+    """Identify bitsandbytes 4-bit linear layers, or return None if the class is unavailable."""
     try:
         from bitsandbytes.nn import Linear4bit
     except Exception:
         return None
-    layers = [module for module in model.modules() if isinstance(module, Linear4bit)]
-    return len(layers), sorted({str(layer.weight.device) for layer in layers})
+    return [module for module in model.modules() if isinstance(module, Linear4bit)]
 
 
 def qlora_step(result, torch, device, path, device_map, synchronize=lambda: None):
@@ -158,21 +159,46 @@ def qlora_step(result, torch, device, path, device_map, synchronize=lambda: None
                                                 torch_dtype=compute_dtype, local_files_only=True,
                                                 use_safetensors=True, trust_remote_code=False)
     result["model_type"] = getattr(base.config, "model_type", None)
-    counted = quantized_layers(base)
-    if counted is None:
+    layers = quantized_layers(base)
+    if layers is None:
         result["outcome"] = "indeterminate"
         result["error"] = "bitsandbytes.nn.Linear4bit is unavailable, so 4-bit layers cannot be identified"
         return
-    result["quantized_layers"], result["quantized_devices"] = counted
-    if not result["quantized_layers"]:
+    result["quantized_layers"] = len(layers)
+    result["quantized_devices"] = sorted({str(layer.weight.device) for layer in layers})
+    if not layers:
         result["outcome"] = "not-quantized"
         return
     if result["quantized_devices"] != [str(device)]:
         result["outcome"] = "placement"
         return
+    for layer in layers:
+        state = getattr(layer.weight, "quant_state", None)
+        if getattr(state, "quant_type", None) != QLORA_QUANT_TYPE or layer.weight.dtype != torch.uint8:
+            result["outcome"] = "unpacked-weights"
+            return
+
+    # Observe the base layers through the adapter wrappers during the training forward pass.
+    executed = set()
+    activation_devices = set()
+
+    def observe(layer, inputs, output):
+        executed.add(layer)
+        activation_devices.update((str(inputs[0].device), str(output.device)))
+
     result["outcome"] = "compute"
     model = get_peft_model(base, LoraConfig(**LORA_CONFIG))
-    train_step(result, torch, model, device, base.config.vocab_size, synchronize)
+    with ExitStack() as hooks:
+        for layer in layers:
+            hooks.enter_context(layer.register_forward_hook(observe))
+        train_step(result, torch, model, device, base.config.vocab_size, synchronize)
+    result["quantized_layers_exercised"] = len(executed)
+    result["quantized_activation_devices"] = sorted(activation_devices)
+    if result["outcome"] == "ready":
+        if not executed:
+            result.update(outcome="indeterminate", error="No 4-bit linear layer ran during the training forward pass")
+        elif activation_devices != {str(device)}:
+            result["outcome"] = "placement"
 
 
 def gpu(result, index):

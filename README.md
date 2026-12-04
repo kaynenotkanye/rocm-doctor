@@ -12,7 +12,7 @@ See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone a
 |---|---|---|
 | [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
 | [`pytorch`](#check-a-pytorch-environment) | Inspect the Python environment, PyTorch build, and visible HIP devices | `--deep` verifies GPU forward computation and gradients |
-| [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | `--deep --mode lora` verifies one LoRA training step |
+| [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | Verify one LoRA or [QLoRA](#check-a-peft-environment-for-qlora) training step |
 
 ## Quick start
 
@@ -133,3 +133,16 @@ PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/p
 ```
 
 For an existing workload environment, pass its interpreter with `--python`. The default check reports the PyTorch HIP devices and whether Transformers and PEFT can be imported. The deep check builds a tiny model in memory and runs one forward pass, backward pass, and optimizer step on the first visible HIP device. It checks for finite loss and gradients, updated adapter weights, and unchanged base weights. The offline probe uses synthetic inputs and generates its own model weights. See the [MVP-6 specification](MVP-6.md).
+
+## Check a PEFT environment for QLoRA
+
+QLoRA trains LoRA adapters on a frozen, 4-bit base model. Use the same PyTorch and PEFT environment as for LoRA. Install the tested `bitsandbytes` build and stage the reference model before running the offline probe.
+
+```sh
+BITSANDBYTES_SPEC=bitsandbytes==0.50.2 scripts/qlora/install.sh
+scripts/models/fetch-qwen.sh
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python \
+  --deep --mode qlora --model "$HOME/models/Qwen2.5-0.5B-Instruct" --json
+```
+
+Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` imports. The deep probe requires a local model directory with `config.json` and safetensors weights. It checks that packed 4-bit layers run on the selected HIP device and that the training step updates the adapters. The reference Qwen model and the tested versions are recorded in the [MVP-6.5 validation record](MVP-6.5.md#live-validation).
