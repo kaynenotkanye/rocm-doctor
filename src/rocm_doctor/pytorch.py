@@ -10,40 +10,48 @@ import time
 from .process import run_bounded
 
 
-def run_pytorch_probe(executable, mode, *args, timeout):
-    source = files("rocm_doctor").joinpath("pytorch_worker.py").read_text(encoding="utf-8")
+def run_worker(worker, marker, label, executable, mode, *args, timeout):
+    """Run a packaged worker script in the target interpreter and parse its single result frame."""
+    source = files("rocm_doctor").joinpath(worker).read_text(encoding="utf-8")
     code, output = run_bounded(executable, "-B", "-c", source, mode, *args,
-                             timeout=timeout, label=f"PyTorch {mode} worker")
+                             timeout=timeout, label=f"{label} {mode} worker")
     if code:
         raise ValueError(f"worker exited {code}: {output.strip()[-2048:]}")
-    marker = "ROCM_DOCTOR_PYTORCH "
+    marker += " "
     frames = [line[len(marker):] for line in output.splitlines() if line.startswith(marker)]
     if len(frames) != 1:
         raise ValueError(f"worker returned no unique diagnostic result: {output.strip()[-2048:]}")
     result = json.loads(frames[0])
     if not isinstance(result, dict) or not isinstance(result.get("outcome"), str):
-        raise ValueError("invalid PyTorch worker result")
+        raise ValueError(f"invalid {label} worker result")
     return result
 
 
-def check_pytorch(report, interpreter=None, *, deep=False, probe=run_pytorch_probe):
+def run_pytorch_probe(executable, mode, *args, timeout):
+    return run_worker("pytorch_worker.py", "ROCM_DOCTOR_PYTORCH", "PyTorch", executable, mode, *args,
+                      timeout=timeout)
+
+
+def finding_adder(report, prefix, label):
+    """Return add(key, status, message, ...) that records findings with per-finding durations."""
     started = time.monotonic()
 
     def add(key, status, message, evidence=(), remedy=(), required=True):
         nonlocal started
         now = time.monotonic()
-        report["findings"].append(dict(id="pytorch." + key, scope="pytorch", status=status, required=required,
-                                       message="PyTorch: " + message, evidence=list(evidence),
+        report["findings"].append(dict(id=f"{prefix}.{key}", scope=prefix, status=status, required=required,
+                                       message=f"{label}: {message}", evidence=list(evidence),
                                        remediation=list(remedy), duration_ms=round(1000 * (now - started))))
         started = now
+    return add
 
+
+def inspect_pytorch(report, interpreter, add, probe=run_pytorch_probe):
+    """Record PyTorch environment findings. Return the interpreter path and the selected HIP device or None."""
     # Keep venv symlinks intact. The invocation path determines Python's prefix.
     executable = str(Path.cwd() / (sys.executable if interpreter is None else interpreter))
     details = report["pytorch"] = dict(requested_interpreter=executable, python=None, torch=None,
                                        devices=None, selected_device=None, functional=None)
-    if deep:
-        report["verification_level"] = "functional-pytorch"
-
     if interpreter == "" or not os.path.isfile(executable) or not os.access(executable, os.X_OK):
         add("python", "FAIL", f"Python executable unavailable at {executable}",
             remedy=["Pass the workload's executable Python path with --python."])
@@ -55,8 +63,16 @@ def check_pytorch(report, interpreter=None, *, deep=False, probe=run_pytorch_pro
             details["selected_device"] = report_inspection(inspection, add)
         except (OSError, ValueError, KeyError, IndexError, TypeError, subprocess.TimeoutExpired) as exc:
             add("inspection", "ERROR", f"Environment probe incomplete: {exc}")
+    return executable, details["selected_device"]
 
-    selected = details["selected_device"]
+
+def check_pytorch(report, interpreter=None, *, deep=False, probe=run_pytorch_probe):
+    add = finding_adder(report, "pytorch", "PyTorch")
+    if deep:
+        report["verification_level"] = "functional-pytorch"
+    executable, selected = inspect_pytorch(report, interpreter, add, probe)
+    details = report["pytorch"]
+
     if not deep:
         add("functional", "SKIP", "Forward and backward computation requires --deep", required=False)
     elif selected is None:

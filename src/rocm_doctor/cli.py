@@ -6,6 +6,7 @@ from typing import Callable
 from . import __version__
 from .checks import diagnose, summarize
 from .llama_cpp import check_llama_cpp
+from .peft import MODES, check_peft
 from .pytorch import check_pytorch
 
 
@@ -18,6 +19,8 @@ class Target:
     options: tuple = ()
     # Options that are valid only with --deep and that --deep requires.
     deep_options: tuple = ()
+    # Options that remain valid without --deep but that --deep requires.
+    deep_requires: tuple = ()
     deep_verdict: str = "Functional verdict:"
 
 
@@ -28,10 +31,13 @@ TARGET_SPECS = {
                         deep_verdict="Functional inference verdict:"),
     "pytorch": Target(run=lambda report, args: check_pytorch(report, args.python, deep=args.deep),
                       options=("python",), deep_verdict="Functional PyTorch verdict:"),
+    "peft": Target(run=lambda report, args: check_peft(report, args.python, deep=args.deep, mode=args.mode),
+                   options=("python", "mode"), deep_requires=("mode",), deep_verdict="Functional PEFT verdict:"),
 }
 TARGETS = tuple(TARGET_SPECS)
 # Target-specific options, in validation order, with their flag and metavar.
-OPTIONS = {"model": ("--model", "GGUF"), "target_path": ("--target-path", "DIR"), "python": ("--python", "PATH")}
+OPTIONS = {"model": ("--model", "GGUF"), "target_path": ("--target-path", "DIR"), "python": ("--python", "PATH"),
+           "mode": ("--mode", "MODE")}
 
 
 def owners(option, field):
@@ -51,6 +57,9 @@ def validate(parser, args):
                 parser.error(f"use --target {' or '.join(targets)} --deep {flag} {metavar} together")
     if args.deep and not args.target:
         parser.error("--deep requires --target")
+    for option in spec.deep_requires if args.deep else ():
+        if getattr(args, option) is None:
+            parser.error(f"--target {args.target} --deep requires {OPTIONS[option][0]}")
     for option, (flag, _) in OPTIONS.items():
         targets = owners(option, "options")
         if targets and getattr(args, option) is not None and args.target not in targets:
@@ -67,9 +76,10 @@ def main(argv=None):
     selection.add_argument("--target", choices=TARGETS, help="run additional diagnostics for this target")
     selection.add_argument("--list-targets", action="store_true", help="list supported targets and exit")
     parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables")
-    parser.add_argument("--python", metavar="PATH", help="Python interpreter for the PyTorch target")
+    parser.add_argument("--python", metavar="PATH", help="Python interpreter for the PyTorch or PEFT target")
     parser.add_argument("--deep", action="store_true", help="run the selected target's GPU functional probe")
     parser.add_argument("--model", metavar="GGUF", help="local GGUF for the deep inference check")
+    parser.add_argument("--mode", choices=MODES, help="fine-tuning mode for the PEFT target")
     args = parser.parse_args(argv)
     validate(parser, args)
     if args.list_targets:
