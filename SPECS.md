@@ -40,13 +40,14 @@ rocm-doctor
 rocm-doctor --json
 rocm-doctor --verbose
 
-# Planned target CLI (MVP-2)
+# Target CLI
 rocm-doctor --target llama.cpp
 rocm-doctor --target llama.cpp --target-path /opt/llama.cpp/build/bin
 rocm-doctor --list-targets
+rocm-doctor --target pytorch --python /opt/ml/.venv/bin/python --deep
 ```
 
-MVP-1 implements the generic invocation, `--json`, `--verbose`, `--help`, and `--version`. MVP-2 adds target selection, target path and target listing. A single target per invocation is sufficient initially. Unknown targets and invalid combinations must be rejected with usage guidance. `--list-targets`, help and version must not probe hardware. Target selection runs core checks first, then eligible target checks. MVP-3 plans opt-in llama.cpp inference with `--deep` and `--model`. Further options such as `--benchmark`, `--strict` and report export are provisional.
+MVP-1 implements the generic invocation, `--json`, `--verbose`, `--help`, and `--version`. MVP-2 adds target selection, target path and target listing. A single target per invocation is sufficient initially. Unknown targets and invalid combinations must be rejected with usage guidance. `--list-targets`, help and version must not probe hardware. Target selection runs core checks first, then eligible target checks. MVP-3 adds opt-in llama.cpp inference with `--deep` and `--model`. MVP-4 adds the `pytorch` target with `--python` to select the workload interpreter and `--deep` for a forward and backward pass. Further options such as `--benchmark`, `--strict` and report export are provisional.
 
 ### Output and exit status
 

@@ -1,12 +1,17 @@
 # ROCm Doctor
 
-ROCm Doctor checks ROCm configuration on Linux and reports whether HIP can see your AMD GPU. It uses standard Linux and ROCm interfaces, so it should also work on workstations, on-premises servers, and cloud instances with ROCm-compatible AMD GPUs.
+ROCm Doctor checks ROCm configuration on Linux and reports whether HIP can see your AMD GPU. It also checks installed llama.cpp and PyTorch environments and can verify GPU execution with an opt-in probe.
 
-The tool was developed for Ubuntu GPU droplets in the **AMD Developer Cloud (powered by DigitalOcean)**. The [validation record](#validation-on-the-development-server) covers an Ubuntu droplet with an AMD Instinct MI300X. Compatibility on other configurations is unverified.
+The tool was developed for Ubuntu GPU droplets in the **AMD Developer Cloud (powered by DigitalOcean)**. The [core validation record](#core-validation-on-the-development-server) covers an Ubuntu droplet with an AMD Instinct MI300X. Compatibility on other configurations is unverified.
 
-The tool requires Python 3.12+ and uses only the standard library. **Checks run offline:** you can run them on a droplet with no internet connection. The CLI inspects local files and devices, checks whether it can load the local HIP runtime, and writes the report to standard output. It makes no network requests, downloads, or telemetry uploads during a check. Obtaining Python, ROCm, or the tool itself may require internet access during setup.
+The CLI requires Python 3.12+ and uses only the standard library. Target checks use your existing llama.cpp executables or PyTorch environment. Checks run offline. The setup helpers use the network to obtain source code or packages.
 
-Version 0.1.0 implements the core diagnostics. See the [roadmap](ROADMAP.md) for planned targets and the [project specification](SPECS.md) for the reporting contract.
+Version 0.4.0 supports two targets in addition to the core checks. See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md).
+
+| Target | Default checks | Opt-in probe |
+|---|---|---|
+| [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
+| [`pytorch`](#check-a-pytorch-environment) | Inspect the Python environment, PyTorch build, and visible HIP devices | `--deep` verifies GPU forward computation and gradients |
 
 ## Quick start
 
@@ -16,6 +21,7 @@ From the project root (the directory containing `pyproject.toml`), run the check
 PYTHONPATH=src python3 -m rocm_doctor
 PYTHONPATH=src python3 -m rocm_doctor --verbose
 PYTHONPATH=src python3 -m rocm_doctor --json
+PYTHONPATH=src python3 -m rocm_doctor --list-targets
 ```
 
 To install the CLI on Ubuntu, create a virtual environment from the project root and run the installed command.
@@ -32,9 +38,9 @@ Alternatively, run `just zipapp` and invoke `./dist/rocm-doctor`. Use `just test
 
 The CLI inspects the visible PCI inventory, AMDGPU driver links, KFD topology, VRAM counters and device nodes. It attempts a read/write open under the caller's identity. A separate, time-limited Python process loads the HIP runtime. When prerequisites pass, HIP device PCI addresses are matched against accessible GPUs. Runtime discovery checks the dynamic loader, ROCM_PATH, HIP_PATH, tool locations on PATH and conventional ROCm prefixes. An absent HIP compiler is informational.
 
-Exit codes are 0 for passed required checks, 1 for a confirmed unmet requirement, 2 for invalid arguments and 3 for indeterminate coverage or diagnostic errors. JSON schema version 1 includes evidence, remediation, timings and counts. Official compatibility is unknown without a versioned matrix. The verification level covers configuration and enumeration only.
+Exit codes are 0 for passed required checks, 1 for a confirmed unmet requirement, 2 for invalid arguments and 3 for indeterminate coverage or diagnostic errors. JSON schema version 1 includes evidence, remediation, timings and counts. Official compatibility is unknown without a versioned matrix. The verification level identifies configuration and enumeration coverage or the requested functional probe.
 
-## Validation on the development server
+## Core validation on the development server
 
 Tested on 2026-12-03 with Python 3.12.3, Ubuntu 24.04.5 LTS x86_64, kernel `6.8.0-147-generic` and ROCm prefix version `10.0.0`. HIP enumerated one AMD Instinct MI300X VF at `0000:83:00.0` (PCI ID `1002:74b5`). Sysfs reported the `amdgpu` driver, `gfx942` and 205822885888 bytes of VRAM.
 
@@ -45,4 +51,71 @@ Tested on 2026-12-03 with Python 3.12.3, Ubuntu 24.04.5 LTS x86_64, kernel `6.8.
 | UID 65534 without supplementary groups | Permission denied on both nodes, enumeration skipped | 1 |
 | Root in the earlier restricted session | Both device nodes missing, enumeration skipped | 1 |
 
-The non-root checks used temporary process credentials. Healthy runs recorded seven passes and one warning for unknown official compatibility. GPU computation and inference are outside MVP-1.
+The non-root checks used temporary process credentials. Healthy core runs recorded seven passes and one warning for unknown official compatibility.
+
+## Build llama.cpp with HIP
+
+Run these helpers from the repository root on an Ubuntu AMD GPU host with the matching ROCm development toolchain installed.
+
+```bash
+scripts/llama-cpp/prepare.sh
+scripts/llama-cpp/build.sh
+```
+
+The build script enables HIP with `GGML_HIP=ON`, selects GitHub’s latest published release, and prints the executable directory. To reproduce the validated build, set `LLAMA_CPP_TAG=v1.1.0` when running the build script. The default source directory is `$HOME/src/llama.cpp-releases/<tag>`. Set `LLAMA_CPP_ROOT` to change its parent or `BUILD_JOBS` to adjust parallelism.
+
+Pass the printed executable directory to the verification script, for example:
+
+```bash
+scripts/llama-cpp/verify.sh "$HOME/src/llama.cpp-releases/v1.1.0/build/bin"
+```
+
+The script saves each executable’s version, device listing and exit status in a fresh temporary directory and prints its path. Inspect the listings for the AMD GPU and HIP backend. A successful exit means both executables completed the probes.
+
+## Check an installed llama.cpp build
+
+```sh
+rocm-doctor --target llama.cpp
+rocm-doctor --target llama.cpp --target-path "$HOME/src/llama.cpp-releases/v1.1.0/build/bin" --json
+```
+
+By default the target searches PATH. An explicit directory restricts discovery to that installation. After core HIP enumeration succeeds, the CLI runs each discovered executable's version and help probes and uses the advertised `--list-devices` option. Each command has an eight-second timeout and a 256 KiB output limit. A pass requires a HIP/ROCm device entry for every discovered executable. A single installed executable is sufficient.
+
+The probe works with static or shared backends that expose a recognizable device inventory. A Vulkan-only inventory or an explicit empty list fails the HIP visibility requirement. An empty list can result from a CPU-only build or a hidden GPU. Unsupported flags, ambiguous backend names, and unrecognized output yield an indeterminate result. The default target invocation stops after configuration and enumeration.
+
+On 2026-12-04, the target passed as root on Ubuntu 24.04 with ROCm 10.0.0. Both the v1.1.0 llama-cli and llama-server (commit `1715275`) listed the MI300X VF as `ROCm0`. A separate CPU-only llama-cli built from the same revision listed `(none)` and returned diagnostic exit 1 with core HIP enumeration still passing. Vulkan-only inventory handling was tested with a fixture.
+
+### Verify local inference
+
+```sh
+rocm-doctor --target llama.cpp --target-path "$HOME/src/llama.cpp-releases/v1.1.0/build/bin" \
+  --deep --model /models/Qwen_Qwen3.5-122B-A10B-Q4_K_M-00001-of-00002.gguf
+```
+
+Select the first shard for a split GGUF and keep the other shards beside it. The deep check starts a separate offline llama-cli process, selects the first enumerated HIP device, and loads the model with a 512-token context and a four-token generation limit. Allow enough spare GPU memory for this process. It has a 180-second timeout and captures up to 4 MiB of diagnostics.
+
+Both text and JSON reports include model loading, observed layer placement, and generation findings. A passing functional result requires successful completion, full or partial HIP layer offload, and positive completion-token evidence. An unsupported CLI or unrecognized diagnostics yield indeterminate coverage.
+
+The MI300X validation run recorded 50 of 50 layers on `ROCm0` and four generated tokens. See the [live validation record](MVP-3.md#live-validation).
+
+## Check a PyTorch environment
+
+To reproduce the MVP-4 setup, install the tested PyTorch build in a dedicated environment from the repo root. This helper needs Python 3.12 with venv support (`python3.12-venv` on Ubuntu 24.04) and downloads `torch==2.14.1+rocm7.2` from PyTorch's ROCm 7.2 wheel index.
+
+```sh
+scripts/pytorch/install.sh
+PYTHONPATH=src python3 -m rocm_doctor --target pytorch --python .venv-pytorch/bin/python --deep
+```
+
+The helper defaults to `.venv-pytorch` in the repo root. Pass a directory argument to use a different virtual environment.
+
+For an existing workload environment, pass its interpreter to ROCm Doctor.
+
+```sh
+rocm-doctor --target pytorch --python /opt/ml/.venv/bin/python
+rocm-doctor --target pytorch --python /opt/ml/.venv/bin/python --deep --json
+```
+
+Omit `--python` to use the interpreter running ROCm Doctor. Point `--python` at the Python executable that runs your workload, especially if PyTorch is installed in a virtual environment. The report shows the Python prefix, PyTorch version, HIP build version and visible devices. PyTorch uses names like `cuda:0` for AMD GPUs in its HIP builds.
+
+With `--deep`, the CLI selects the first visible HIP device and runs a small FP32 forward and backward pass. It verifies GPU tensor placement, synchronization, the computed output and gradients. The default inspection has a 20-second timeout and the separate computation worker has a 60-second timeout. On the MI300X, PyTorch `2.14.1+rocm7.2` reported HIP `7.2.53211` and passed both checks. See the [PyTorch validation record](MVP-4.md#live-validation).

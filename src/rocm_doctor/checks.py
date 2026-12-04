@@ -255,10 +255,15 @@ def diagnose(sysfs=Path("/sys"), dev=Path("/dev"), probe=run_hip):
         if absent and not versions and not any(utilities.values()):
             env["installation"] = "absent from searched locations"
     add("compatibility", "WARN", False, "Official compatibility unknown (no versioned matrix bundled)")
-    counts = {s.lower(): sum(f["status"] == s for f in findings) for s in ("PASS","WARN","FAIL","SKIP","ERROR")}
+    report = dict(schema_version=1, tool_version=__version__, target=None,
+                  execution=dict(effective_uid=uid, permission_scope="root" if uid == 0 else "current-user"),
+                  environment=env, findings=findings, verification_level="configuration-and-enumeration")
+    summarize(report)
+    return report
+
+
+def summarize(report):
+    counts = {s.lower(): sum(f["status"] == s for f in report["findings"])
+              for s in ("PASS", "WARN", "FAIL", "SKIP", "ERROR")}
     code = 3 if counts["error"] else 1 if counts["fail"] else 0
-    return dict(schema_version=1, tool_version=__version__, target=None,
-                execution=dict(effective_uid=uid, permission_scope="root" if uid == 0 else "current-user"),
-                environment=env, findings=findings, summary=counts, exit_code=code,
-                verification_level="configuration-and-enumeration",
-                verdict={0:"ready", 1:"failed", 3:"indeterminate"}[code])
+    report.update(summary=counts, exit_code=code, verdict={0: "ready", 1: "failed", 3: "indeterminate"}[code])

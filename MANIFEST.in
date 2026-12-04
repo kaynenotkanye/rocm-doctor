@@ -1,3 +1,4 @@
 include Justfile src/__main__.py
-include MVP-1.md PACKAGING.md SPECS.md ROADMAP.md
+include scripts/pytorch/install.sh
+include MVP-1.md MVP-2.md MVP-3.md MVP-4.md PACKAGING.md SPECS.md ROADMAP.md
 recursive-include tests test_*.py

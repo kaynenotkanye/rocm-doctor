@@ -1,6 +1,6 @@
 # MVP-3 — llama.cpp inference and HIP offload
 
-Planned after [MVP-2](MVP-2.md).
+Implemented in v0.3.0 after [MVP-2](MVP-2.md).
 
 ## Objective
 
@@ -23,3 +23,7 @@ rocm-doctor --target llama.cpp --target-path /opt/llama.cpp/build/bin --deep --m
 ## Verification and definition of done
 
 Cover a missing or unreadable model, a server-only installation, insufficient VRAM, CPU fallback, partial offload, ambiguous backend output, zero generated tokens, and a timeout. A server-only installation with no supported probe yields an indeterminate functional verdict. Unit fixtures and CLI end-to-end tests should exercise success and failure, including an ordinary target run without a model. Record a live pass on AMD Linux with the llama.cpp revision, GGUF identity, ROCm version, GPU, and observed offload evidence. Token content may vary across runs.
+
+## Live validation
+
+On 2026-12-04 the deep CLI check passed as root on Ubuntu 24.04, ROCm 10.0.0, AMD Instinct MI300X VF (gfx942). The v1.1.0 llama-cli (commit `1715275`) loaded the two-shard `Qwen_Qwen3.5-122B-A10B-Q4_K_M` GGUF from /models. Its final load diagnostics recorded 50 distinct layer assignments to ROCm0 and 50/50 layers offloaded. The completion evaluation reported four generated tokens. The CLI exited 0. Other revisions with different diagnostic formats may yield an indeterminate result.

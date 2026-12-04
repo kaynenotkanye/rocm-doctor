@@ -1,6 +1,6 @@
 # MVP-2 — llama.cpp target diagnostics
 
-Status: Proposed committed scope | Proposed release: v0.2.0 | Depends on MVP-1
+Status: Implemented and hardware-validated | Version: v0.2.0 | Depends on MVP-1
 
 ## Objective
 
