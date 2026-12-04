@@ -1,0 +1,70 @@
+# MVP-9 — vLLM on ROCm
+
+Status: Planned | Depends on MVP-4, whose PyTorch environment and HIP device checks it reuses. Does not depend on MVP-5 (deferred), MVP-6 to MVP-8.
+
+## Objective
+
+Answer whether a specific Python environment can run vLLM on the AMD GPU. vLLM is a high-throughput language-model serving engine built on PyTorch, Triton, and specialized attention kernels. A passing PyTorch or llama.cpp check says little about whether vLLM works, so this target covers a stack that no other target covers. It is also the main serving engine used on MI300X-class GPUs.
+
+The default invocation inspects the environment. An opt-in probe loads a local model with vLLM's offline engine, generates a few tokens on the GPU, and reports which ROCm platform and attention backend vLLM used.
+
+## Proposed CLI
+
+```sh
+rocm-doctor --target vllm --python /opt/serve/.venv/bin/python
+rocm-doctor --target vllm --python /opt/serve/.venv/bin/python --deep --model /models/Qwen2.5-0.5B-Instruct --json
+```
+
+Use the MVP-4 interpreter selection rules. `--model` is a local Hugging Face model directory, as for QLoRA. The probe runs vLLM's in-process offline engine and does not start the OpenAI-compatible server, in the same way that MVP-3 avoids starting `llama-server`.
+
+## Acceptance criteria
+
+| ID | Feature | Acceptance criteria |
+|---|---|---|
+| F-044 | Environment | Reuse the PyTorch HIP checks. Report the vLLM version and whether it imports. Report whether vLLM detects a ROCm platform rather than CUDA or CPU. Report Triton's presence and version. Distinguish an absent package, an import failure, and a non-ROCm build. |
+| F-045 | Local model | In deep mode, validate the local model directory before loading. It must contain `config.json`, safetensors weights, and tokenizer files. Reject pickle-based weights and remote model code, as in MVP-6.5. |
+| F-046 | Generation on the GPU | Load the model with vLLM's offline engine on one AMD GPU with a bounded share of GPU memory and a small context length. Generate a few tokens from a fixed prompt with deterministic sampling. Confirm that tokens were generated, that the engine ran on the ROCm platform and the selected GPU, and report the attention backend vLLM selected. Report out-of-memory, kernel or compilation failures, CPU or non-ROCm platforms, and timeouts distinctly. |
+| F-047 | Bounds and reporting | Run offline with no downloads and no persistent output. Apply time and output limits. Release GPU memory when the probe ends. Report environment, model, engine start-up, and generation as separate findings, and keep the shared exit codes. An incomplete probe must not earn a functional pass. |
+
+## Reference model
+
+The reference model is `Qwen/Qwen2.5-0.5B-Instruct` at revision `7ae557604adf67be50417f59c2c2f167def9a775`, the same model and revision as [MVP-6.5](MVP-6.5.md). That reuses a staged model and keeps the validation records consistent.
+
+- Unlike the QLoRA probe, vLLM needs the tokenizer. `scripts/models/fetch-qwen.sh` fetches only the files needed for QLoRA. For vLLM it would also need `tokenizer.json`, `tokenizer_config.json`, `vocab.json`, and `merges.txt`, about 11 MB together. The alternative is to have vLLM skip the tokenizer and pass token IDs directly. See "Open decisions".
+- The doctor never downloads the model.
+- Users may pass any other local model through `--model`. Only the reference model is validated.
+
+## Installation notes
+
+These facts were checked on 2026-12-04. Confirm them during implementation.
+
+- The latest vLLM release was `v0.34.0`. Its PyPI wheels are CUDA builds, so `pip install vllm` does not give a ROCm build.
+- vLLM publishes a ROCm wheel index at `https://wheels.vllm.ai/rocm/`. It includes `vllm-0.34.0+rocm100` for Python 3.12 on x86-64, which matches the droplet's Python 3.12 and system ROCm 10.0. The same index carries AMD's own PyTorch packages per GPU architecture, including `gfx942` for the MI300X.
+- AMD also publishes Docker images as `rocm/vllm`. The newest tags were about 23 GB, with Python 3.14, PyTorch 2.14.0, and vLLM 0.32.0.
+- The ROCm vLLM wheel most likely brings its own PyTorch build. That would conflict with the pinned `torch==2.14.1+rocm7.2` in `.venv-pytorch`, so vLLM probably needs a separate environment, unlike PEFT. This is unverified.
+
+## Open decisions
+
+| Decision | Notes |
+|---|---|
+| Installation method | ROCm wheel index, `rocm/vllm` Docker image (about 23 GB), or a source build |
+| Environment layout | A separate environment, for example `.venv-vllm`, or `.venv-pytorch` if the versions turn out to be compatible |
+| vLLM version to pin | `v0.34.0` was the latest on 2026-12-04 |
+| Tokenizer handling | Extend the Qwen staging script with the tokenizer files, or skip the tokenizer and pass token IDs |
+| GPU memory share and context length | vLLM reserves most GPU memory by default, so the probe needs a bound |
+| Eager mode versus graph capture or compilation | Eager mode starts faster. Compilation exercises more of the stack but takes longer. |
+| Prompt, number of tokens, and timeouts | Engine start-up can be slow, so the timeouts must allow for it |
+| Device evidence | Which vLLM and PyTorch facts prove ROCm execution, such as the detected platform, the attention backend, and the tensor devices |
+| GPU selection on multi-GPU hosts | Open |
+
+## Out of scope
+
+- The OpenAI-compatible API server and client compatibility
+- Throughput and latency benchmarks
+- Multi-GPU and tensor parallelism
+- Quantized models and comparisons between attention backends
+- Installing or managing vLLM from the doctor
+
+## Verification and definition of done
+
+Use fixtures and CLI integration tests for an absent package, an import failure, a non-ROCm build, an incomplete model directory, an out-of-memory error, an engine start-up failure, zero generated tokens, a timeout, and success. Record one live pass on the AMD Developer Cloud MI300X droplet with the vLLM, PyTorch, and ROCm versions, the GPU, the model identity, the attention backend, and the generated token count.

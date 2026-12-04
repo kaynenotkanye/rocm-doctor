@@ -33,7 +33,7 @@ Record which backend was validated, its version, and why any earlier option was 
 
 The reference model for validation is [`Qwen/Qwen2.5-0.5B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct). It is a small causal language model under Apache 2.0, and it is not gated, so downloading it needs no token or license acceptance. Its weights are one `model.safetensors` file of about 1 GB.
 
-- The doctor never downloads it. Download it once, outside the billed GPU session, and pre-stage it on persistent storage or in a droplet snapshot. Download time on a GPU droplet is billable.
+- The doctor never downloads it. Stage it with `scripts/models/fetch-qwen.sh`, which downloads the pinned revision (about 1 GB) and verifies its checksums. Files that already match are not downloaded again, so keeping the staged copy on persistent storage or in a droplet snapshot avoids repeating the download.
 - Pin the exact revision (commit hash) and record the SHA-256 of `model.safetensors`. Record both in the definition-of-done evidence. The revision seen on 2026-12-04 was `7ae557604adf67be50417f59c2c2f167def9a775`. Re-check it when staging.
 - Run the probe offline (for example `HF_HUB_OFFLINE=1`) so a missing file fails at once instead of triggering a download.
 - The probe checks that the 4-bit operations run on the GPU. It does not judge output quality, so the instruct variant gives no advantage and no penalty.

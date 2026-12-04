@@ -26,9 +26,9 @@ Consider distributing a tiny opt-in test model with verified license and integri
 
 | Candidate | Possible diagnostic areas |
 |---|---|
-| Ollama | Backend selection, GPU visibility, local service state, CPU fallback |
+| Ollama | Scoped as [MVP-8](MVP-8.md). Moved out of the backlog, with open decisions pending. |
 | Additional Stable Diffusion pipelines | Extend MVP-7 coverage to other pipeline classes, precision modes, and full image generation |
-| vLLM | ROCm build, supported kernels, attention backends, Triton, model-serving smoke test |
+| vLLM | Scoped as [MVP-9](MVP-9.md). Moved out of the backlog, with open decisions pending. |
 | Transformers | Backend dependencies, model loading, optional GPU inference |
 | Other projects | Prioritize based on community demand, real hardware access and reproducible issues |
 

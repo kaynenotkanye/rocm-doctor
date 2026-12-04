@@ -14,6 +14,8 @@ ROCm Doctor is a Python CLI (`rocm-doctor`) that checks whether ROCm and AMD GPU
 | OS and Python | macOS, Python 3.14 | Ubuntu 24.04, Python 3.12 |
 | Cost | Free | Billed by time. The maintainer believes it is billed even while powered off. |
 
+Only the AMD Developer Cloud (powered by DigitalOcean) with Ubuntu 24.04 is in scope at this time. Don't target or plan for other clouds, operating systems, or GPUs unless the maintainer asks.
+
 - **Do everything possible on the Mac.** Use the droplet only for work that needs the GPU or ROCm: install validation, feasibility checks, and the live validation runs that each milestone's definition of done requires. Plan droplet sessions as short, scripted runs whose output can be pasted back. Don't explore on the droplet.
 - **Model downloads cost droplet time.** Prefer models built in memory from a config (MVP-6 does this). When real weights are unavoidable, download them once and keep them on persistent storage or in a snapshot. Probes must run offline (`HF_HUB_OFFLINE=1`) and never download anything.
 - **PyTorch is not available on the Mac.** No PyTorch build installs on the development machine's platform and Python version. Code that needs real torch, transformers, or peft can only run on the droplet. Mac tests use fake modules and canned worker results.
@@ -46,15 +48,12 @@ Pinned versions record what has been tested. They are not requirements.
 - MVP-5 (ComfyUI) is deferred.
 - **MVP-6 (LoRA, `--target peft --mode lora`) is implemented and validated on the MI300X.** See "Live validation" and "Open decisions" in `MVP-6.md` for the tested package versions and provisional defaults.
 - **MVP-6.5 (QLoRA, `--mode qlora --model DIR`) is implemented and validated on the MI300X.** The tested combination uses `bitsandbytes` 0.50.2 and `Qwen/Qwen2.5-0.5B-Instruct`. Users may pass other local models through `--model`. See "Live validation" and "Open decisions" in `MVP-6.5.md`.
-- MVP-7 (Diffusers) is planned. Its deep probe needs a local Stable Diffusion pipeline. A tiny randomly initialized pipeline would avoid a multi-GB download. Check before choosing a real model, because some are gated or licensed under CreativeML OpenRAIL.
+- MVP-7 (Diffusers) is planned. Its reference model is `nota-ai/bk-sdm-v2-tiny`: ungated, CreativeML OpenRAIL-M, about 1.5 GB of fp16 safetensors. See "Reference model" in `MVP-7.md`. The deep probe runs one denoising step and does not generate a full image. The maintainer decided that image generation is unnecessary. Every item in "Open decisions" in `MVP-7.md` is unsettled. Leave them for the maintainer to decide.
+- **MVP-8 (Ollama, `--target ollama`)** is scoped but not started. The reference model is `qwen2.5:0.5b`, staged with `ollama pull`. The doctor never pulls models. Every item in "Open decisions" in `MVP-8.md` is unsettled. The proposals there are suggestions only. Leave them for the maintainer to decide.
+- **MVP-9 (vLLM, `--target vllm`)** is scoped but not started. It reuses the MVP-4 PyTorch checks and the MVP-6.5 Qwen reference model. It likely needs its own environment, because the ROCm vLLM wheel brings its own PyTorch. Every item in "Open decisions" in `MVP-9.md` is unsettled. Leave them for the maintainer to decide.
 
 ## Combined droplet script (MVP-6 and MVP-6.5)
 
-The MVP-6 checkpoint used the PyTorch and PEFT installers and ran the LoRA check independently. Wait for maintainer direction before running the combined script.
+Both milestones were validated by running their steps individually (see "Live validation" in `MVP-6.md` and `MVP-6.5.md`). `scripts/droplet/mvp6-session.sh` bundles the same steps into one run that installs PyTorch, PEFT, and `bitsandbytes`, stages the Qwen reference model, runs ROCm Doctor and `scripts/qlora/feasibility.sh`, and saves logs plus a `.tar.gz` under `session-logs/`. It has not been run end to end. It installs the latest package releases unless pins are passed. Wait for maintainer direction before running it.
 
-The maintainer runs MVP-6 and MVP-6.5 in one session, so the droplet is provisioned and destroyed once.
-
-1. Clone the repository on the droplet and run `scripts/droplet/mvp6-session.sh`. It installs PyTorch, PEFT, and `bitsandbytes` into `.venv-pytorch`, stages the Qwen reference model, runs ROCm Doctor (LoRA and QLoRA) and `scripts/qlora/feasibility.sh`, and saves logs plus a `.tar.gz` under `session-logs/`. See "Droplet session" in `MVP-6.5.md`.
-2. Compare the results with the live validation records. Investigate and re-run any failing steps.
-3. Settle the open decisions in `MVP-6.md` and `MVP-6.5.md` from the results: precision, timeouts, model size, version pins, the `bitsandbytes` build, and the model staging location.
-4. If `bitsandbytes` fails the feasibility check, work through the fallbacks in "Quantization backend" in `MVP-6.5.md`.
+If `bitsandbytes` fails the feasibility check in a future environment, work through the fallbacks in "Quantization backend" in `MVP-6.5.md`.
