@@ -39,10 +39,11 @@ class CliHarness(unittest.TestCase):
 
     def setUp(self):
         self.report = core_report()
-        self.added = {"llama.cpp": [], "pytorch": []}
+        self.added = {"llama.cpp": [], "pytorch": [], "peft": []}
         self.diagnose = self.patch("diagnose", side_effect=lambda: copy.deepcopy(self.report))
         self.llama = self.patch("check_llama_cpp", side_effect=self.fake_check("llama.cpp"))
         self.pytorch = self.patch("check_pytorch", side_effect=self.fake_check("pytorch"))
+        self.peft = self.patch("check_peft", side_effect=self.fake_check("peft"))
 
     def patch(self, name, **options):
         patcher = patch.object(cli, name, **options)
@@ -80,12 +81,18 @@ class ArgumentValidation(CliHarness):
             (["--list-targets", "--deep"], "--deep requires --target"),
             (["--target-path", "/opt"], "--target-path requires --target llama.cpp"),
             (["--target", "pytorch", "--target-path", "/opt"], "--target-path requires --target llama.cpp"),
-            (["--python", "python"], "--python requires --target pytorch"),
-            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch"),
-            (["--list-targets", "--python", "python"], "--python requires --target pytorch"),
+            (["--python", "python"], "--python requires --target pytorch or peft"),
+            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft"),
+            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft"),
             (["--target", "unknown"], "invalid choice: 'unknown'"),
             (["--list-targets", "--target", "llama.cpp"], "not allowed with argument"),
             (["--targ", "pytorch"], "unrecognized arguments"),
+            (["--mode", "lora"], "--mode requires --target peft"),
+            (["--target", "pytorch", "--mode", "lora"], "--mode requires --target peft"),
+            (["--target", "peft", "--deep"], "--target peft --deep requires --mode"),
+            (["--target", "peft", "--mode", "qlora"], "invalid choice: 'qlora'"),
+            (["--target", "peft", "--deep", "--mode", "lora", "--model", "m"], model_rule),
+            (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp"),
         ]
         for args, message in cases:
             with self.subTest(args=args):
@@ -96,6 +103,7 @@ class ArgumentValidation(CliHarness):
         self.diagnose.assert_not_called()
         self.llama.assert_not_called()
         self.pytorch.assert_not_called()
+        self.peft.assert_not_called()
 
     def test_informational_flags(self):
         code, out, _ = self.run_cli("--version")
@@ -103,15 +111,15 @@ class ArgumentValidation(CliHarness):
         code, out, _ = self.run_cli("--help")
         self.assertEqual(code, 0)
         for flag in ("--json", "--verbose", "--target", "--list-targets", "--target-path", "--python", "--deep",
-                     "--model"):
+                     "--model", "--mode"):
             self.assertIn(flag, out)
         self.diagnose.assert_not_called()
 
     def test_list_targets(self):
-        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\n"))
+        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\n"))
         code, out, _ = self.run_cli("--list-targets", "--json")
-        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch"]))
-        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch"))
+        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft"]))
+        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft"))
         self.diagnose.assert_not_called()
 
 
@@ -124,6 +132,7 @@ class Routing(CliHarness):
         self.diagnose.assert_called_with()
         self.llama.assert_not_called()
         self.pytorch.assert_not_called()
+        self.peft.assert_not_called()
 
     def test_llama_cpp_arguments(self):
         cases = [
@@ -143,6 +152,7 @@ class Routing(CliHarness):
                 self.assertEqual(call.kwargs, keywords)
                 self.assertEqual(call.args[0]["target"], "llama.cpp")
         self.pytorch.assert_not_called()
+        self.peft.assert_not_called()
 
     def test_pytorch_arguments(self):
         cases = [
@@ -162,6 +172,27 @@ class Routing(CliHarness):
                 self.assertEqual(call.kwargs, keywords)
                 self.assertEqual(call.args[0]["target"], "pytorch")
         self.llama.assert_not_called()
+        self.peft.assert_not_called()
+
+    def test_peft_arguments(self):
+        cases = [
+            (["--target", "peft"], (None,), {"deep": False, "mode": None}),
+            (["--target", "peft", "--mode", "lora"], (None,), {"deep": False, "mode": "lora"}),
+            (["--target", "peft", "--python", "/venv/bin/python"], ("/venv/bin/python",), {"deep": False, "mode": None}),
+            (["--target", "peft", "--python", "/venv/bin/python", "--deep", "--mode", "lora", "--json"],
+             ("/venv/bin/python",), {"deep": True, "mode": "lora"}),
+        ]
+        for args, positional, keywords in cases:
+            with self.subTest(args=args):
+                self.peft.reset_mock()
+                self.assertEqual(self.run_cli(*args)[0], 0)
+                self.peft.assert_called_once()
+                call = self.peft.call_args
+                self.assertEqual(call.args[1:], positional)
+                self.assertEqual(call.kwargs, keywords)
+                self.assertEqual(call.args[0]["target"], "peft")
+        self.llama.assert_not_called()
+        self.pytorch.assert_not_called()
 
     def test_target_findings_are_summarized(self):
         self.added["pytorch"] = [finding("pytorch.devices", "FAIL"), finding("pytorch.functional", "SKIP")]
@@ -266,6 +297,8 @@ class TextOutput(CliHarness):
              ["Functional inference verdict: ready"]),
             (["--target", "pytorch"], "pytorch", enumeration),
             (["--target", "pytorch", "--deep"], "pytorch", ["Functional PyTorch verdict: ready"]),
+            (["--target", "peft"], "peft", enumeration),
+            (["--target", "peft", "--deep", "--mode", "lora"], "peft", ["Functional PEFT verdict: ready"]),
         ]
         for args, target, tail in cases:
             with self.subTest(args=args):
