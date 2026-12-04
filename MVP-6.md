@@ -1,6 +1,6 @@
 # MVP-6 — Language-model LoRA fine-tuning on ROCm
 
-Status: In progress (code written on macOS, not yet validated on an AMD GPU) | Depends on MVP-4. Does not depend on MVP-5 (ComfyUI, deferred). QLoRA is split out into [MVP-6.5](MVP-6.5.md).
+Status: Implemented and validated on AMD Linux. Depends on MVP-4. QLoRA is tracked in [MVP-6.5](MVP-6.5.md).
 
 ## Objective
 
@@ -29,18 +29,40 @@ Use fixtures and CLI integration tests for configuration failures, CPU fallback,
 
 QLoRA (F-031) is in MVP-6.5. Full training jobs, dataset handling, distributed training, quality evaluation, and trainer-specific integrations such as TRL are follow-ups.
 
-## Implementation status
+## Probe bounds
 
-Written and tested on macOS without a GPU:
+The package inspection has a 60-second timeout. The deep worker has a separate 180-second timeout, uses one visible HIP device, and caps captured output at 256 KiB per worker. It builds a two-layer model with hidden size 64 and runs a single batch of two 16-token sequences. The worker uses synthetic token IDs and writes no checkpoints.
+
+## Implementation status
 
 - `--target peft` and `--mode lora` in the CLI. `--mode` is accepted only with `--target peft`, and `--deep` with `--target peft` requires `--mode`. `--python` is accepted for `pytorch` and `peft`.
 - `src/rocm_doctor/peft.py` reuses the PyTorch environment and HIP device checks (findings keep their `pytorch.*` IDs), then reports `peft.transformers`, `peft.peft`, and `peft.functional`. A deep run sets the verification level to `functional-peft`.
 - `src/rocm_doctor/peft_worker.py` runs in the selected interpreter. The `inspect` mode reports each package as installed, absent, or failing to import. The `lora` mode builds a tiny random Llama-style model in memory, adds LoRA adapters, and runs one forward pass, backward pass, and AdamW step on the selected HIP device with synthetic token IDs. It checks tensor placement, a finite loss, finite adapter gradients, that the adapters changed, and that the frozen base weights did not. It sets `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE`, downloads nothing, and writes no files.
-- `--model` and `--mode qlora` for this target are added in [MVP-6.5](MVP-6.5.md). The deep LoRA check runs in the same droplet session as MVP-6.5 (see "Droplet session" in MVP-6.5.md).
+- `--model` and `--mode qlora` for this target are part of [MVP-6.5](MVP-6.5.md).
 - `tests/test_peft.py` covers missing and broken packages, reused PyTorch failures, each LoRA failure outcome, timeouts, and the CLI. It uses fake packages and canned worker results.
 - `scripts/peft/install.sh` adds Transformers and PEFT to an existing ROCm PyTorch environment. A pip constraint keeps the installed torch, so pip cannot replace the ROCm build, and the script fails if torch changed.
 
-Not yet verified: the LoRA step has not run against the real Transformers and PEFT libraries. PyTorch cannot be installed on the macOS development machine, so it cannot run there. `tests/test_peft.py` has a CPU test that is skipped unless `ROCM_DOCTOR_CPU_PYTHON` points to a Python with CPU torch, transformers and peft. Expect API fixes during the first droplet session.
+## Live validation
+
+On 2026-12-04 UTC, the probe ran as root on Ubuntu 24.04.5 LTS with kernel `6.8.0-151-generic`, ROCm `10.0.0`, and an AMD Instinct MI300X VF (`gfx942`, PCI `0000:83:00.0`). The tested environment used Python 3.12.3, PyTorch `2.14.1+rocm7.2` with HIP `7.2.53211`, Transformers `5.26.0`, and PEFT `0.22.0`.
+
+On Ubuntu 24.04, install `python3.12-venv` before creating the environment. Run these commands from the repository root to reproduce the tested top-level package versions.
+
+```sh
+scripts/pytorch/install.sh
+TRANSFORMERS_VERSION=5.26.0 PEFT_VERSION=0.22.0 scripts/peft/install.sh
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python --json
+PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python --deep --mode lora --json
+```
+
+| Check | Observed result | Exit |
+|---|---|---|
+| PyTorch with `--deep` | GPU output and gradients matched their expected values on `cuda:0` | 0 |
+| Default PEFT target | Imported Transformers and PEFT and selected the MI300X VF | 0 |
+| PEFT with `--deep --mode lora` | FP32 forward pass, backward pass, and AdamW step completed on `cuda:0`. Loss was 4.915885, gradients were finite, eight adapter tensors changed, and all frozen weights stayed unchanged. | 0 |
+| PEFT deep probe with `HIP_VISIBLE_DEVICES=-1` | HIP reported zero visible devices and the LoRA step was skipped | 1 |
+
+The deep invocation took about 20 seconds end to end. The LoRA worker took about 15 seconds within that run. All 67 unit and CLI tests passed with the optional real-library CPU LoRA test enabled.
 
 ## Settled decisions
 
@@ -50,7 +72,7 @@ Not yet verified: the LoRA step has not run against the real Transformers and PE
 
 ## Open decisions
 
-Settle these on the AMD GPU droplet, preferably from measurements. The current values are provisional and marked `PROVISIONAL` in the code.
+These defaults remain provisional pending maintainer review of the live results. The code marks the provisional probe parameters `PROVISIONAL`.
 
 | Decision | Provisional value | Where |
 |---|---|---|
@@ -59,6 +81,6 @@ Settle these on the AMD GPU droplet, preferably from measurements. The current v
 | Tiny model configuration | Llama-style, 2 layers, hidden size 64, vocabulary 128 | `MODEL_CONFIG` in `peft_worker.py` |
 | LoRA configuration | Rank 8, alpha 16, no dropout, `q_proj` and `v_proj` | `LORA_CONFIG` in `peft_worker.py` |
 | Batch, sequence length, optimizer | Batch 2, 16 tokens, AdamW with learning rate 1e-3 | `peft_worker.py` |
-| Time limits (F-032) | 60 s for package inspection, 180 s for the LoRA step | `INSPECT_TIMEOUT`, `LORA_TIMEOUT` in `peft.py` |
+| Time limits (F-032) | 60 s for package inspection, 180 s for the LoRA step | `INSPECT_TIMEOUT`, `TIMEOUTS["lora"]` in `peft.py` |
 | GPU selection on multi-GPU hosts | First visible HIP device, as in the PyTorch target | `inspect_pytorch` in `pytorch.py` |
 
