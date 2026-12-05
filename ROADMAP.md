@@ -12,13 +12,13 @@ The current CLI version is **0.4.0**. Live validations use an AMD Instinct MI300
 | [MVP-6](MVP-6.md) | Implemented and validated | TBD | Language-model LoRA fine-tuning smoke test |
 | [MVP-6.5](MVP-6.5.md) | Implemented and validated | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
 | [MVP-7](MVP-7.md) | Validated on MI300X | TBD | Diffusers environment checks and an optional local GPU denoising step |
-| [MVP-8](MVP-8.md) | Planned | TBD | Ollama installation, local service, and GPU offload checks with an optional short generation |
+| [MVP-8](MVP-8.md) | Validated on MI300X | TBD | Ollama installation, local service, and GPU offload checks with an optional short generation |
 | [MVP-9](MVP-9.md) | Planned | TBD | vLLM environment and ROCm platform checks with an optional offline generation on the GPU |
 
 MVP-5, MVP-6, MVP-6.5, and MVP-7 each reuse MVP-4’s PyTorch checks.
 
 **MVP-5 is deferred.** Milestone numbers are identities, not a release order, so nothing is renumbered. No other milestone depends on MVP-5, so deferring it blocks nothing. MVP-6, MVP-6.5, and MVP-7 depend only on MVP-4. MVP-6.5 also depends on MVP-6 and adds the QLoRA slice. Work on the remaining milestones can proceed without ComfyUI.
 
-MVP-8 (Ollama) depends only on the core checks. It does not reuse the PyTorch checks. Its scope is defined, and its open decisions remain unsettled.
+MVP-8 (Ollama) depends only on the core checks. It does not reuse the PyTorch checks. The tested release and probe decisions are recorded in MVP-8.md.
 
-MVP-9 (vLLM) depends on MVP-4 and reuses its PyTorch checks. It likely needs its own Python environment. Its scope is defined, and its open decisions remain unsettled.
+MVP-9 (vLLM) depends on MVP-4 and reuses its PyTorch checks. It likely needs its own Python environment. The tested release and probe decisions are recorded in MVP-8.md.

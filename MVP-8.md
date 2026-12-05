@@ -1,6 +1,6 @@
 # MVP-8 — Ollama on ROCm
 
-Status: Planned | Depends on the core checks (MVP-1). It does not depend on the PyTorch milestones. Ollama runs a llama.cpp-style engine, so it is related to [MVP-2](MVP-2.md) and [MVP-3](MVP-3.md), but it ships its own bundled ROCm libraries and runs as a background service.
+Status: Implemented and validated on MI300X | Depends on the core checks (MVP-1). It does not depend on the PyTorch milestones. Ollama runs a llama.cpp-style engine, so it is related to [MVP-2](MVP-2.md) and [MVP-3](MVP-3.md), but it ships its own bundled ROCm libraries and runs as a background service.
 
 ## Objective
 
@@ -8,7 +8,7 @@ Answer whether an installed Ollama can run a locally pulled model on the AMD GPU
 
 Ollama is in scope because it has the largest hobbyist audience of the local LLM runners, and its bundled ROCm can fail differently from the system ROCm.
 
-## Proposed CLI
+## CLI
 
 ```sh
 rocm-doctor --target ollama
@@ -34,7 +34,7 @@ The reference model is `qwen2.5:0.5b` from the Ollama library. It is the same mo
 - The model file is 397,807,936 bytes (about 398 MB). Its digest on 2026-12-04 was `sha256:c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515`. Record the digest again when staging.
 - It is Apache 2.0 and needs no account or token. Its license file has the same SHA-256 as the Qwen `LICENSE` staged for MVP-6.5.
 - Stage it once with `ollama pull qwen2.5:0.5b`, outside the probe. The doctor never pulls it.
-- Users may pass any other pulled model through `--model`. Only the reference model is validated.
+- Users may pass any other pulled model through `--model`. The live validation covers the reference model.
 
 ## Setup notes
 
@@ -44,18 +44,35 @@ These notes come from Ollama's install script and release page on 2026-12-04. Co
 - The script downloads the ROCm bundle (`ollama-linux-amd64-rocm`) only if it detects an AMD GPU with `lspci` or `lshw`. If neither tool is installed, it installs a CPU-only Ollama and prints a warning. Install `pciutils` before running it. A silent CPU-only install is one of the failures this target should detect.
 - Ollama's bundled ROCm libraries are separate from the system ROCm that the core checks inspect.
 
-## Open decisions
+## Implementation decisions
 
-| Decision | Proposal |
+- The doctor checks the existing service at `127.0.0.1:11434` and ignores host and proxy overrides. A stopped service ends the probe. A CLI/server version mismatch produces a warning.
+- The installation check looks for bundled HIP under the executable prefix in `lib/ollama/rocm*`. A recognizable CPU backend without HIP fails the AMD installation check. Other layouts produce an indeterminate result.
+- The deep check resolves an omitted tag to `:latest`, reads the manifest digest from the local inventory, and checks local model metadata before generation. Cloud models are ineligible.
+- The prompt is “Say hello.” with an eight-token cap. Generation has a 60-second deadline. Each other request has eight seconds. Output is limited to 256 KiB per call.
+- Ollama selects the GPU. The probe matches the loaded name and digest and compares `size_vram` with `size`. Full offload passes, partial offload warns, and CPU fallback fails. Missing evidence produces an indeterminate result.
+- The generation request uses a 30-second keep-alive. After attempting generation, the doctor requests immediate unload, including on timeout, and checks the acknowledgement.
+
+## Live validation
+
+On 2026-12-05, the probe returned exit 0 on Ubuntu 24.04.5, Python 3.12.3, system ROCm 10.0.0, and an AMD Instinct MI300X VF (gfx942, PCI 0000:83:00.0). The official Linux amd64 and ROCm archives for v0.40.21 were extracted into one temporary prefix. Its server ran with cloud inference disabled. The staged executable and server both reported 0.40.21. These versions record the tested setup.
+
+| Observation | Result |
 |---|---|
-| Ollama version to pin for validation | The latest release at validation time |
-| When the service is not running | Report it and stop. Don't start a temporary server. |
-| Which service address to contact | Local only (`127.0.0.1:11434`). Whether to honor `OLLAMA_HOST` is open. |
-| Evidence of GPU offload | The loaded-model status from the local API, which is expected to report how much of the model is in GPU memory. Confirm the exact field during implementation. |
-| Prompt, generation length, and timeouts | Short fixed prompt and a few tokens, as in MVP-3 |
-| How to verify the model digest after `ollama pull` | Open |
-| Unloading the model after the probe | Yes |
-| GPU selection on multi-GPU hosts | Open |
+| Bundled HIP | `lib/ollama/rocm_v7_2/libamdhip64.so.7` |
+| Reference model | `qwen2.5:0.5b` |
+| Local manifest digest | `a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67` |
+| Weight blob SHA-256, independently hashed after pull | `c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515` |
+| Loaded model | 936,126,709 of 936,126,709 bytes in GPU memory |
+| Generation and cleanup | 8 output tokens, unload acknowledged |
+| Summary | 14 PASS, 1 WARN (core compatibility matrix unavailable), 0 FAIL, 0 ERROR |
+
+To reproduce with that release installed and its local service running, stage the model once and run the probe from the repository:
+
+```sh
+ollama pull qwen2.5:0.5b
+PYTHONPATH=src python3 -m rocm_doctor --target ollama --deep --model qwen2.5:0.5b --json
+```
 
 ## Out of scope
 

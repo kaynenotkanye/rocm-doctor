@@ -7,6 +7,7 @@ from . import __version__
 from .checks import diagnose, summarize
 from .diffusers import check_diffusers
 from .llama_cpp import check_llama_cpp
+from .ollama import check_ollama
 from .peft import MODES, check_peft
 from .pytorch import check_pytorch
 
@@ -45,6 +46,10 @@ TARGET_SPECS = {
                         options=("python",), needs_model=lambda args: args.deep,
                         model_usage="--target diffusers --deep --model DIR",
                         deep_verdict="Functional Diffusers denoising verdict:"),
+    "ollama": Target(run=lambda report, args: check_ollama(report, args.target_path, args.model),
+                     options=("target_path",), needs_model=lambda args: args.deep,
+                     model_usage="--target ollama --deep --model NAME",
+                     deep_verdict="Functional Ollama verdict:"),
 }
 TARGETS = tuple(TARGET_SPECS)
 # Target-specific options other than --model, in validation order, with their flag.
@@ -82,8 +87,8 @@ def main(argv=None):
     parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables")
     parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, or Diffusers")
     parser.add_argument("--deep", action="store_true", help="run the selected target's GPU functional probe")
-    parser.add_argument("--model", metavar="PATH",
-                        help="local model: a GGUF for llama.cpp, or a model directory for PEFT QLoRA or Diffusers")
+    parser.add_argument("--model", metavar="MODEL",
+                        help="local model: a GGUF for llama.cpp, a directory for PEFT QLoRA or Diffusers, or a pulled Ollama name")
     parser.add_argument("--mode", choices=MODES, help="fine-tuning mode for the PEFT target")
     args = parser.parse_args(argv)
     validate(parser, args)
