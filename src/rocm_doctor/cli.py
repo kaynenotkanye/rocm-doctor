@@ -5,6 +5,7 @@ from typing import Callable, Optional
 
 from . import __version__
 from .checks import diagnose, summarize
+from .diffusers import check_diffusers
 from .llama_cpp import check_llama_cpp
 from .peft import MODES, check_peft
 from .pytorch import check_pytorch
@@ -40,6 +41,10 @@ TARGET_SPECS = {
                    needs_model=lambda args: args.deep and args.mode == "qlora",
                    model_usage="--target peft --deep --mode qlora --model DIR",
                    deep_verdict="Functional PEFT verdict:"),
+    "diffusers": Target(run=lambda report, args: check_diffusers(report, args.python, model=args.model),
+                        options=("python",), needs_model=lambda args: args.deep,
+                        model_usage="--target diffusers --deep --model DIR",
+                        deep_verdict="Functional Diffusers denoising verdict:"),
 }
 TARGETS = tuple(TARGET_SPECS)
 # Target-specific options other than --model, in validation order, with their flag.
@@ -75,10 +80,10 @@ def main(argv=None):
     selection.add_argument("--target", choices=TARGETS, help="run additional diagnostics for this target")
     selection.add_argument("--list-targets", action="store_true", help="list supported targets and exit")
     parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables")
-    parser.add_argument("--python", metavar="PATH", help="Python interpreter for the PyTorch or PEFT target")
+    parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, or Diffusers")
     parser.add_argument("--deep", action="store_true", help="run the selected target's GPU functional probe")
     parser.add_argument("--model", metavar="PATH",
-                        help="local model: a GGUF for llama.cpp, or a model directory for PEFT QLoRA")
+                        help="local model: a GGUF for llama.cpp, or a model directory for PEFT QLoRA or Diffusers")
     parser.add_argument("--mode", choices=MODES, help="fine-tuning mode for the PEFT target")
     args = parser.parse_args(argv)
     validate(parser, args)

@@ -10,7 +10,7 @@ set -uo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 venv_dir="$repo_dir/.venv-pytorch"
-model_dir=${1:-$HOME/models/Qwen2.5-0.5B-Instruct}
+model_dir=${1:-/models/Qwen2.5-0.5B-Instruct}
 log_dir="$repo_dir/session-logs/mvp6-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$log_dir"
 summary="$log_dir/summary.txt"

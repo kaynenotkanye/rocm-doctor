@@ -13,6 +13,7 @@ See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone a
 | [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
 | [`pytorch`](#check-a-pytorch-environment) | Inspect the Python environment, PyTorch build, and visible HIP devices | `--deep` verifies GPU forward computation and gradients |
 | [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | Verify one LoRA or [QLoRA](#check-a-peft-environment-for-qlora) training step |
+| [`diffusers`](MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Live MI300X validation is pending. |
 
 ## Quick start
 
@@ -142,7 +143,7 @@ QLoRA trains LoRA adapters on a frozen, 4-bit base model. Use the same PyTorch a
 BITSANDBYTES_SPEC=bitsandbytes==0.50.2 scripts/qlora/install.sh
 scripts/models/fetch-qwen.sh
 PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python \
-  --deep --mode qlora --model "$HOME/models/Qwen2.5-0.5B-Instruct" --json
+  --deep --mode qlora --model /models/Qwen2.5-0.5B-Instruct --json
 ```
 
 Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` imports. The deep probe requires a local model directory with `config.json` and safetensors weights. It checks that packed 4-bit layers run on the selected HIP device and that the training step updates the adapters. The reference Qwen model and the tested versions are recorded in the [MVP-6.5 validation record](MVP-6.5.md#live-validation).

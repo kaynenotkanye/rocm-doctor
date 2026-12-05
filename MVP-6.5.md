@@ -88,9 +88,9 @@ These commands reproduce the run from the [MVP-6 environment](MVP-6.md#live-vali
 
 ```sh
 BITSANDBYTES_SPEC=bitsandbytes==0.50.2 scripts/qlora/install.sh
-scripts/qlora/feasibility.sh "$HOME/models/Qwen2.5-0.5B-Instruct"
+scripts/qlora/feasibility.sh /models/Qwen2.5-0.5B-Instruct
 PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python \
-  --deep --mode qlora --model "$HOME/models/Qwen2.5-0.5B-Instruct" --json
+  --deep --mode qlora --model /models/Qwen2.5-0.5B-Instruct --json
 ```
 
 The version above records the tested environment. The doctor reports the versions it finds in the workload interpreter.
@@ -101,7 +101,7 @@ The version above records the tested environment. The doctor reports the version
 
 1. System information (OS, kernel, ROCm, GPU, repository commit). It deliberately omits the hostname.
 2. `scripts/pytorch/install.sh`, `scripts/peft/install.sh`, and `scripts/qlora/install.sh` into `.venv-pytorch`.
-3. `scripts/models/fetch-qwen.sh` (default destination `~/models/Qwen2.5-0.5B-Instruct`).
+3. `scripts/models/fetch-qwen.sh` (default destination `/models/Qwen2.5-0.5B-Instruct`).
 4. ROCm Doctor core checks, the PEFT environment check with `--mode qlora`, and the deep LoRA check.
 5. `scripts/qlora/feasibility.sh`.
 6. The deep QLoRA check, then `pip freeze` of the environment.
@@ -110,13 +110,12 @@ It ends with a per-step summary and a `.tar.gz` of the logs to copy back.
 
 ## Open decisions
 
-The current defaults remain provisional pending maintainer review of the live results.
+The current defaults remain provisional pending maintainer review of the live results. The model staging location is settled: on 2026-12-05 the maintainer decided that models on the droplet live under `/models/`, so the reference model goes to `/models/Qwen2.5-0.5B-Instruct`.
 
 | Decision | Provisional value | Where |
 |---|---|---|
 | `bitsandbytes` build and version pin | Latest from PyPI. Set `BITSANDBYTES_SPEC` to try another build. | `scripts/qlora/install.sh` |
 | 4-bit settings | NF4, no double quantization, `bfloat16` compute | `QLORA_*` in `peft_worker.py` |
 | QLoRA time limit | 300 s | `TIMEOUTS` in `peft.py` |
-| Model staging location | `~/models/Qwen2.5-0.5B-Instruct` | `scripts/models/fetch-qwen.sh` |
 | LoRA configuration, batch, sequence length | Shared with MVP-6 | `peft_worker.py` |
 
