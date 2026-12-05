@@ -35,15 +35,16 @@ def core_report(uid=1000, findings=None):
 
 
 class CliHarness(unittest.TestCase):
-    """Run cli.main with diagnose and both target checks replaced by recording fakes."""
+    """Run cli.main with diagnose and target checks replaced by recording fakes."""
 
     def setUp(self):
         self.report = core_report()
-        self.added = {"llama.cpp": [], "pytorch": [], "peft": []}
+        self.added = {"llama.cpp": [], "pytorch": [], "peft": [], "diffusers": []}
         self.diagnose = self.patch("diagnose", side_effect=lambda: copy.deepcopy(self.report))
         self.llama = self.patch("check_llama_cpp", side_effect=self.fake_check("llama.cpp"))
         self.pytorch = self.patch("check_pytorch", side_effect=self.fake_check("pytorch"))
         self.peft = self.patch("check_peft", side_effect=self.fake_check("peft"))
+        self.diffusers = self.patch("check_diffusers", side_effect=self.fake_check("diffusers"))
 
     def patch(self, name, **options):
         patcher = patch.object(cli, name, **options)
@@ -69,7 +70,8 @@ class ArgumentValidation(CliHarness):
     def test_rejected_combinations(self):
         model_rule = "use --target llama.cpp --deep --model GGUF together"
         any_model_rule = ("use --target llama.cpp --deep --model GGUF or "
-                          "--target peft --deep --mode qlora --model DIR together")
+                          "--target peft --deep --mode qlora --model DIR or "
+                          "--target diffusers --deep --model DIR together")
         peft_model_rule = "use --target peft --deep --mode qlora --model DIR together"
         cases = [
             (["--model", "m.gguf"], any_model_rule),
@@ -84,9 +86,9 @@ class ArgumentValidation(CliHarness):
             (["--list-targets", "--deep"], "--deep requires --target"),
             (["--target-path", "/opt"], "--target-path requires --target llama.cpp"),
             (["--target", "pytorch", "--target-path", "/opt"], "--target-path requires --target llama.cpp"),
-            (["--python", "python"], "--python requires --target pytorch or peft"),
-            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft"),
-            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft"),
+            (["--python", "python"], "--python requires --target pytorch or peft or diffusers"),
+            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft or diffusers"),
+            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft or diffusers"),
             (["--target", "unknown"], "invalid choice: 'unknown'"),
             (["--list-targets", "--target", "llama.cpp"], "not allowed with argument"),
             (["--targ", "pytorch"], "unrecognized arguments"),
@@ -102,6 +104,9 @@ class ArgumentValidation(CliHarness):
             (["--target", "llama.cpp", "--deep", "--mode", "qlora", "--model", "m.gguf"],
              "--mode requires --target peft"),
             (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp"),
+            (["--target", "diffusers", "--model", "m"], "use --target diffusers --deep --model DIR together"),
+            (["--target", "diffusers", "--deep"], "use --target diffusers --deep --model DIR together"),
+            (["--target", "diffusers", "--mode", "lora"], "--mode requires --target peft"),
         ]
         for args, message in cases:
             with self.subTest(args=args):
@@ -125,10 +130,10 @@ class ArgumentValidation(CliHarness):
         self.diagnose.assert_not_called()
 
     def test_list_targets(self):
-        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\n"))
+        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\ndiffusers\n"))
         code, out, _ = self.run_cli("--list-targets", "--json")
-        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft"]))
-        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft"))
+        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft", "diffusers"]))
+        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft", "diffusers"))
         self.diagnose.assert_not_called()
 
 
@@ -312,6 +317,8 @@ class TextOutput(CliHarness):
             (["--target", "pytorch", "--deep"], "pytorch", ["Functional PyTorch verdict: ready"]),
             (["--target", "peft"], "peft", enumeration),
             (["--target", "peft", "--deep", "--mode", "lora"], "peft", ["Functional PEFT verdict: ready"]),
+            (["--target", "diffusers", "--deep", "--model", "m"], "diffusers",
+             ["Functional Diffusers denoising verdict: ready"]),
             (["--target", "peft", "--deep", "--mode", "qlora", "--model", "m"], "peft",
              ["Functional PEFT verdict: ready"]),
         ]

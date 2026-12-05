@@ -1,19 +1,19 @@
 # MVP-7 — Hugging Face Diffusers on ROCm
 
-Planned target. Depends on the Python environment and HIP device checks in [MVP-4](MVP-4.md).
+Implemented with Mac fixture coverage. Live validation on the MI300X is pending. Depends on the Python environment and HIP device checks in [MVP-4](MVP-4.md).
 
 ## Objective
 
 Check whether a selected Python environment can run a diffusion model on an AMD GPU. The default invocation inspects the environment. An optional functional probe exercises one documented Stable Diffusion text-to-image pipeline with a caller-provided local model.
 
-## Proposed CLI
+## CLI
 
 ```sh
 rocm-doctor --target diffusers --python /opt/images/.venv/bin/python
 rocm-doctor --target diffusers --python /opt/images/.venv/bin/python --deep --model /models/bk-sdm-v2-tiny --json
 ```
 
-Use the MVP-4 interpreter selection rules. Require a local pipeline directory for the deep probe. Document the supported pipeline class, model layout, and tested package versions with the release.
+The default invocation uses MVP-4's interpreter selection rules and checks the Diffusers version and Stable Diffusion pipeline import without model files. The deep invocation requires a local pipeline directory. It reports model layout, pipeline loading, and the GPU result separately.
 
 ## Reference model
 
@@ -29,9 +29,25 @@ The reference model for validation is [`nota-ai/bk-sdm-v2-tiny`](https://hugging
 | `vae/diffusion_pytorch_model.fp16.safetensors` | 167,335,350 | `c8b011e5a18c53888d51a81aa28223ddec87b450c14dc9650d9c3ebbcd17624e` |
 
 - **Revision:** pin the repository revision. The revision seen on 2026-12-04 was `68277af553777858cd47e133f92e4db47321bc74`. Re-check it when staging. The small configuration and tokenizer files (`model_index.json`, the `config.json` files, `scheduler/`, `tokenizer/`, and `feature_extractor/`) are also needed and should be fetched at the same revision.
-- **Staging:** the doctor never downloads models. Stage this one once and verify the checksums, as `scripts/models/fetch-qwen.sh` does for MVP-6.5.
-- **Other models:** users may pass any other local Stable Diffusion pipeline through `--model`. Only the reference model is validated.
-- **Probe scope:** the deep probe runs one denoising step to prove the GPU path works. It does not generate a full image or judge image quality, so a distilled model is enough.
+- **Staging:** run `scripts/models/fetch-bk-sdm.sh /models/bk-sdm-v2-tiny`. Models on the droplet live under `/models/`. It fetches the pinned configuration and fp16 safetensors files, verifies SHA-256 for each file, and reuses files that already match. The doctor never downloads models.
+- **Other models:** the probe accepts local `StableDiffusionPipeline` models with the reference component classes and fp16 safetensors files. Hardware validation uses the reference model.
+- **Probe scope:** the probe loads the pipeline offline and runs one UNet forward pass, the part of a denoising step that predicts noise. The functional verdict covers that computation and its output shape, finiteness, and device placement.
+
+## Droplet setup helpers
+
+Diffusers shares `.venv-pytorch` with PyTorch and PEFT. On the Ubuntu GPU Droplet, create or reuse it with `scripts/pytorch/install.sh`, then add Diffusers at the release you want to validate.
+
+```sh
+scripts/diffusers/install.sh .venv-pytorch "$DIFFUSERS_VERSION"
+```
+
+The installer adds Diffusers and Transformers while constraining PyTorch to the installed version. It checks that the Stable Diffusion pipeline imports and that PyTorch can see the GPU. Stage the model separately when ready to validate the deep probe.
+
+`scripts/diffusers/measure.sh /models/bk-sdm-v2-tiny .venv-pytorch` collects measurements for the open decisions, independently of ROCm Doctor. It runs the UNet pass in fp16, bf16, and fp32 at the model's latent size and at half of it, and records times and peak GPU memory. It also runs the UNet with random inputs at the last training timestep, with forward hooks that record where each layer ran, and as a full step: text encoder, UNet, and one scheduler step.
+
+### Session script
+
+`scripts/droplet/mvp7-session.sh [MODEL_DIR]` bundles the whole validation into one run. It records system identity, installs PyTorch and Diffusers, stages the model, and runs ROCm Doctor: core, environment, and the deep probe twice, so first-run costs show. It then checks two expected failures (a missing model directory and no visible GPU), reruns the MVP-6 LoRA probe because the environment is shared, and runs `measure.sh` and `pip freeze`. Logs and a `.tar.gz` go under `session-logs/`. Steps keep going after a failure. `DIFFUSERS_VERSION` pins Diffusers. Without it, the latest PyPI release is used and recorded. `VENV_DIR` overrides the environment (default `.venv-pytorch`), and the model defaults to `/models/bk-sdm-v2-tiny`, so `/models` must be writable. The script is tested on the Mac with stubbed steps and has not run on the droplet.
 
 ## Acceptance criteria
 
@@ -42,21 +58,30 @@ The reference model for validation is [`nota-ai/bk-sdm-v2-tiny`](https://hugging
 | F-038 | Denoising on HIP | Run a bounded single denoising step with fixed inputs. Confirm that the denoiser executes on the selected AMD GPU and that its output has the expected shape and finite values. Report CPU fallback, insufficient memory, timeouts, and indeterminate device evidence distinctly. |
 | F-039 | Reporting | Expose environment, model loading, and denoising as separate findings in terminal and JSON output. Record device, precision, and pipeline class. Limit the functional verdict to the step actually exercised. |
 
+## Settled decisions
+
+Settled by the maintainer on 2026-12-05, in addition to the reference model, the single-step scope, and the safetensors-only rule.
+
+| Decision | Choice |
+|---|---|
+| Environment layout | Install Diffusers into the shared `.venv-pytorch`, on top of PyTorch and alongside PEFT |
+| Diffusers version | Validate with the latest release, then pin the version that passed in the install instructions and validation record |
+| Model storage | `/models/` on the droplet, so the reference model lives at `/models/bk-sdm-v2-tiny` |
+| Pipeline classes | `StableDiffusionPipeline` only, with the reference component classes and no safety checker or image encoder |
+| Weight variants | fp16 safetensors files only |
+| GPU selection | The first visible HIP device only, as the other targets do |
+
 ## Open decisions
 
-All of these are unsettled and left for the maintainer to decide. The reference model, the single-step scope, and the safetensors-only rule are settled.
+These are unsettled and left for the maintainer to decide from the droplet measurements that `scripts/diffusers/measure.sh` collects. The code uses the provisional choices below, marked `PROVISIONAL`.
 
-- **Environment layout.** Install Diffusers into `.venv-pytorch` on top of PyTorch, as PEFT is, or use a separate environment. Transformers is already in `.venv-pytorch` from MVP-6, and Diffusers needs it for the text encoder.
-- **Diffusers version** to pin for validation.
-- **Model staging.** A fetch script like `scripts/models/fetch-qwen.sh` that downloads only the needed files at the pinned revision and verifies checksums, and where to store the model.
-- **Supported pipeline classes.** Accept only `StableDiffusionPipeline`, which the reference model uses, or others as well.
-- **What the single step includes.** Only the UNet with prepared inputs, or the text encoder first as well.
-- **Precision.** fp16 (the format of the reference weights), bf16, or fp32.
-- **Step inputs.** Resolution (the model is designed for 512×512, and a smaller size is faster), the fixed prompt, and the timestep.
-- **Device evidence.** Placement checks only, or also recording that the UNet layers ran on the GPU, as the MVP-6.5 QLoRA probe does.
-- **Weight variants.** Require the fp16 safetensors files, or also accept full-precision safetensors.
-- **Timeouts and memory limits.** Best settled from droplet measurements.
-- **GPU selection on multi-GPU hosts.** The other targets use the first visible HIP device.
+| Decision | Provisional implementation | Measurement that informs it |
+|---|---|---|
+| What the single step includes | The UNet only, with prepared inputs | `full-step` (text encoder, UNet, and one scheduler step) compared with the UNet-only passes |
+| Precision | fp16, the format of the reference weights | `float16-*`, `bfloat16-*`, and `float32-*` |
+| Step inputs | Zero-valued latents at the model's latent size (512×512 pixels), zero-valued conditioning, and timestep 0 | `*-512px` against `*-256px`, and `inputs` (seeded random latents and conditioning at the last training timestep) |
+| Device evidence | Compare the inputs, one UNet parameter, and the output to the selected device, and synchronize before checking finiteness | `layers` (forward hooks on every leaf layer, and their extra time) |
+| Timeouts and memory limits | 60 seconds for the environment subprocess, and 180 seconds for model loading and denoising together | The times of `08-doctor-diffusers-deep` and `09-doctor-deep-repeat`, and peak GPU memory in `measure.sh` |
 
 ## Verification and definition of done
 

@@ -3,12 +3,12 @@
 # Only the files needed to load the model are fetched (about 1 GB). The QLoRA probe uses synthetic token IDs, so
 # no tokenizer files are needed. Files that already match their checksum are not downloaded again.
 #
-# PROVISIONAL: the default destination is an open decision (persistent storage is not settled; see MVP-6.5.md).
+# Models on the droplet live under /models/, which must be writable by the user running this script.
 set -euo pipefail
 
 repository="Qwen/Qwen2.5-0.5B-Instruct"
 revision="7ae557604adf67be50417f59c2c2f167def9a775"
-default_dest="$HOME/models/Qwen2.5-0.5B-Instruct"
+default_dest="/models/Qwen2.5-0.5B-Instruct"
 # SHA-256 checksums at the pinned revision, recorded on 2026-12-04.
 files=(
     "config.json 18e18afcaccafade98daf13a54092927904649e1dd4eba8299ab717d5d94ff45"
