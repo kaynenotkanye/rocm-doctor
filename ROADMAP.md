@@ -11,7 +11,7 @@ The current CLI version is **0.4.0**. Live validations use an AMD Instinct MI300
 | [MVP-5](MVP-5.md) | Deferred | TBD | ComfyUI installation, dependency, and GPU visibility diagnostics |
 | [MVP-6](MVP-6.md) | Implemented and validated | TBD | Language-model LoRA fine-tuning smoke test |
 | [MVP-6.5](MVP-6.5.md) | Implemented and validated | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
-| [MVP-7](MVP-7.md) | Implemented, live validation pending | TBD | Diffusers environment checks and an optional local GPU denoising step |
+| [MVP-7](MVP-7.md) | Validated on MI300X | TBD | Diffusers environment checks and an optional local GPU denoising step |
 | [MVP-8](MVP-8.md) | Planned | TBD | Ollama installation, local service, and GPU offload checks with an optional short generation |
 | [MVP-9](MVP-9.md) | Planned | TBD | vLLM environment and ROCm platform checks with an optional offline generation on the GPU |
 

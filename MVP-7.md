@@ -1,6 +1,6 @@
 # MVP-7 — Hugging Face Diffusers on ROCm
 
-Implemented with Mac fixture coverage. Live validation on the MI300X is pending. Depends on the Python environment and HIP device checks in [MVP-4](MVP-4.md).
+Implemented with Mac fixture coverage and validated on the MI300X on 2026-12-05. Depends on the Python environment and HIP device checks in [MVP-4](MVP-4.md).
 
 ## Objective
 
@@ -38,7 +38,7 @@ The reference model for validation is [`nota-ai/bk-sdm-v2-tiny`](https://hugging
 Diffusers shares `.venv-pytorch` with PyTorch and PEFT. On the Ubuntu GPU Droplet, create or reuse it with `scripts/pytorch/install.sh`, then add Diffusers at the release you want to validate.
 
 ```sh
-scripts/diffusers/install.sh .venv-pytorch "$DIFFUSERS_VERSION"
+scripts/diffusers/install.sh .venv-pytorch 0.43.0
 ```
 
 The installer adds Diffusers and Transformers while constraining PyTorch to the installed version. It checks that the Stable Diffusion pipeline imports and that PyTorch can see the GPU. Stage the model separately when ready to validate the deep probe.
@@ -47,7 +47,7 @@ The installer adds Diffusers and Transformers while constraining PyTorch to the 
 
 ### Session script
 
-`scripts/droplet/mvp7-session.sh [MODEL_DIR]` bundles the whole validation into one run. It records system identity, installs PyTorch and Diffusers, stages the model, and runs ROCm Doctor: core, environment, and the deep probe twice, so first-run costs show. It then checks two expected failures (a missing model directory and no visible GPU), reruns the MVP-6 LoRA probe because the environment is shared, and runs `measure.sh` and `pip freeze`. Logs and a `.tar.gz` go under `session-logs/`. Steps keep going after a failure. `DIFFUSERS_VERSION` pins Diffusers. Without it, the latest PyPI release is used and recorded. `VENV_DIR` overrides the environment (default `.venv-pytorch`), and the model defaults to `/models/bk-sdm-v2-tiny`, so `/models` must be writable. The script is tested on the Mac with stubbed steps and has not run on the droplet.
+`scripts/droplet/mvp7-session.sh [MODEL_DIR]` bundles the whole validation into one run. It records system identity, installs PyTorch and Diffusers, stages the model, and runs ROCm Doctor: core, environment, and the deep probe twice, so first-run costs show. It then checks two expected failures (a missing model directory and no visible GPU), reruns the MVP-6 LoRA probe because the environment is shared, and runs `measure.sh` and `pip freeze`. Logs and a `.tar.gz` go under `session-logs/`. Steps keep going after a failure. `DIFFUSERS_VERSION` pins Diffusers. Without it, the latest PyPI release is used and recorded. `VENV_DIR` overrides the environment (default `.venv-pytorch`), and the model defaults to `/models/bk-sdm-v2-tiny`, so `/models` must be writable. The Mac tests use stubbed steps. The live run and its setup prerequisite are recorded below.
 
 ## Acceptance criteria
 
@@ -86,3 +86,45 @@ These are unsettled and left for the maintainer to decide from the droplet measu
 ## Verification and definition of done
 
 Include unit fixtures and CLI end-to-end coverage for a working environment, missing dependencies, CPU-only PyTorch, an incomplete local model, CPU fallback, non-finite output, and a timeout. Record a live AMD Linux run with the GPU, ROCm and library versions, local model identity, and device evidence from the denoising step. Full image generation and image LoRA training are possible follow-ups.
+
+## Live validation
+
+On 2026-12-05, both offline deep probes passed on a DigitalOcean AMD Instinct MI300X VF (`gfx942`). The host ran Ubuntu 24.04.5 LTS, kernel `6.8.0-151-generic`, and ROCm 10.0.0 (reported by the core check from `/opt/rocm/core-10.0`). The shared environment used Python 3.12.3, PyTorch 2.14.1+rocm7.2, PyTorch HIP 7.2.53211, Diffusers 0.43.0, Transformers 5.26.0, and PEFT 0.22.0. The compatibility check warned that the doctor has no bundled version matrix.
+
+The fetch script verified the files for `nota-ai/bk-sdm-v2-tiny` at revision `68277af553777858cd47e133f92e4db47321bc74`, including all three SHA-256 values in [Reference model](#reference-model). The probe loaded that local pipeline from `/models/bk-sdm-v2-tiny`. Both runs reported the latent, conditioning, timestep, sampled UNet parameter, and output on `cuda:0`. The finite fp16 output matched the input shape of `[1, 4, 64, 64]`.
+
+| Session step | Observed result | Exit |
+|---|---|---:|
+| 01–02 Identity and version selection | MI300X VF visible. PyPI returned Diffusers 0.43.0. | 0 each |
+| 03 PyTorch install | First attempt lacked Ubuntu's venv package. Retried successfully after installing it. | 1, then 0 |
+| 04 Diffusers install | Initial environment lacked PyTorch. Pipeline import and GPU check passed in the prepared shared environment. | 1, then 0 |
+| 05–06 Model staging and core checks | Files verified. HIP enumerated one device. | 0 each |
+| 07 Environment | Stable Diffusion pipeline imported, 6 s | 0 |
+| 08–09 Deep probe | Functional PASS twice, 20 s then 13 s end to end | 0 each |
+| 10 Missing model | Model finding identified missing model_index.json | 1 |
+| 11 Hidden GPU | HIP and PyTorch both reported zero devices | 1 |
+| 12 LoRA regression | Functional PEFT probe passed, 19 s | 0 |
+| 13 Measurements | All variants passed, 27 s | 0 |
+| 14 Package inventory | Recorded pip freeze | 0 |
+
+Steps 07–14 above are from the retry after preparing the shared environment. The archive retains the original session and the retry logs. To reproduce from a fresh Ubuntu droplet, prepare the shared PEFT environment before running the session:
+
+```sh
+apt-get install -y python3.12-venv
+mkdir -p /models
+scripts/pytorch/install.sh
+TRANSFORMERS_VERSION=5.26.0 PEFT_VERSION=0.22.0 scripts/peft/install.sh
+DIFFUSERS_VERSION=0.43.0 scripts/droplet/mvp7-session.sh
+```
+
+## Droplet measurements
+
+Times below come from one session. First and second calls refer to consecutive calls within each precision and size combination. Peak memory is allocated GPU tensor memory.
+
+| Open decision | Observations |
+|---|---|
+| Single-step scope | At 512 px the fp16 UNet took 1.932 s then 0.013 s, peaking at 779 MiB. Later in the same process the text encoder, UNet, and scheduler step together took 0.180 s at timestep 961 and peaked at 1,431 MiB. |
+| Precision | At 512 px, bf16 took 7.039 / 0.013 s and peaked at 803 MiB. fp32 took 8.471 / 0.014 s and peaked at 1,527 MiB. All three precisions produced finite output. |
+| Step inputs | At 256 px, first / second calls and peak MiB were fp16 1.310 / 0.012 s, 768 MiB; bf16 1.249 / 0.012 s, 767 MiB; fp32 1.158 / 0.012 s, 1,455 MiB. At 512 px, seeded random inputs at timestep 999 produced mean absolute output 0.799294, compared with 0.093615 for zero inputs at timestep 0 in fp16. |
+| Device evidence | Hooks observed outputs on cuda:0 for all 254 leaf layers. The hooked call took 0.016 s, compared with 0.013 s for the repeated fp16 call. |
+| Timeouts and memory limits | Environment check 6 s. Complete deep probes 20 s and 13 s. Peak allocations across the six precision and size combinations ranged from 767 to 1,527 MiB. |
