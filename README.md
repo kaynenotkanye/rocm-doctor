@@ -16,6 +16,8 @@ See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone a
 | [`diffusers`](MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
 | [`ollama`](MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
 
+For a standalone vLLM installation, see the [ROCm wheel installer and environment check](MVP-9.md#standalone-install-and-verification).
+
 ## Quick start
 
 From the project root (the directory containing `pyproject.toml`), run the checks as the same user who runs your GPU workload. Device permissions are checked for that user.
