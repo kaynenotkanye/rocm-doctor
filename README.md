@@ -8,6 +8,8 @@ The CLI requires Python 3.12+ and uses only the standard library. Target checks 
 
 See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone and reporting details.
 
+See [Practical usage after MVP-9](PRACTICAL-USAGE.md) for ideas on exercising inference backends and building your own image workflows.
+
 | Target | Default checks | Opt-in probe |
 |---|---|---|
 | [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
