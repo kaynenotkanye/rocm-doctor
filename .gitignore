@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 /.venv/
 /.venv-pytorch/
+/.venv-vllm/
 /venv/
 
 # Droplet session logs

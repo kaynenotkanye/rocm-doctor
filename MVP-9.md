@@ -34,6 +34,20 @@ The reference model is `Qwen/Qwen2.5-0.5B-Instruct` at revision `7ae557604adf67b
 - The doctor never downloads the model.
 - Users may pass any other local model through `--model`. Only the reference model is validated.
 
+## Standalone install and verification
+
+On Ubuntu 24.04 x86_64 with Python 3.12 and the `python3.12-venv` package, run these commands from the repository root:
+
+```sh
+scripts/vllm/install.sh
+scripts/vllm/verify.sh
+.venv-vllm/bin/vllm --help
+```
+
+The installer creates a dedicated environment, installs uv there, and resolves the exact ROCm wheel using the versioned upstream index. Pass a new directory to both scripts to select another location. Repeating the install in its own directory reuses the environment. The offline verifier reports the actual vLLM, PyTorch, HIP and Triton versions, checks vLLM's ROCm platform, and lists visible GPUs. It requires no model. These helpers can be used independently of the planned doctor target.
+
+**PROVISIONAL:** The wheel method, vLLM 0.34.0+rocm100 and the separate environment are candidates for live validation. The environment verifier accepts other installed releases. [Upstream ROCm installation](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) · [Versioned wheel index](https://wheels.vllm.ai/rocm/0.34.0/rocm100/vllm/)
+
 ## Installation notes
 
 These facts were checked on 2026-12-04. Confirm them during implementation.
@@ -47,9 +61,9 @@ These facts were checked on 2026-12-04. Confirm them during implementation.
 
 | Decision | Notes |
 |---|---|
-| Installation method | ROCm wheel index, `rocm/vllm` Docker image (about 23 GB), or a source build |
-| Environment layout | A separate environment, for example `.venv-vllm`, or `.venv-pytorch` if the versions turn out to be compatible |
-| vLLM version to pin | `v0.34.0` was the latest on 2026-12-04 |
+| Installation method | PROVISIONAL helper uses the ROCm wheel index. Other candidates are the `rocm/vllm` Docker image and a source build. |
+| Environment layout | PROVISIONAL helper uses a dedicated `.venv-vllm`. Sharing `.venv-pytorch` would require verifying package compatibility. |
+| vLLM version to pin | PROVISIONAL helper selects 0.34.0+rocm100. `v0.34.0` was the latest on 2026-12-04 |
 | Tokenizer handling | Extend the Qwen staging script with the tokenizer files, or skip the tokenizer and pass token IDs |
 | GPU memory share and context length | vLLM reserves most GPU memory by default, so the probe needs a bound |
 | Eager mode versus graph capture or compilation | Eager mode starts faster. Compilation exercises more of the stack but takes longer. |
