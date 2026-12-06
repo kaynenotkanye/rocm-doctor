@@ -74,6 +74,33 @@ ollama pull qwen2.5:0.5b
 PYTHONPATH=src python3 -m rocm_doctor --target ollama --deep --model qwen2.5:0.5b --json
 ```
 
+## Repeatable setup and validation
+
+From the repository root on Ubuntu x86_64, run the following commands with Bash, Python 3.12+, curl, tar, zstd, and sha256sum available. The installer downloads about 2.74 GB of compressed archives for v0.40.21, checks their release digests, and extracts them under `~/.local/ollama-v0.40.21`. Pass a new directory to the installer and use `--prefix DIR` on the session runner to choose another location.
+
+```sh
+scripts/ollama/install.sh
+scripts/droplet/mvp8-session.sh
+```
+
+The default session starts a local server on port 11434, checks installation and service readiness, and stops that server. The port must be free. Each run prints the path of its archive under `session-logs/`. The archive contains the server log, doctor reports and exit codes.
+
+For a deep check, first stage the model if needed. Run the following in one terminal. To reuse a persistent model store, set `OLLAMA_MODELS` to its path before starting the server and use the same setting for subsequent sessions.
+
+```sh
+prefix="$HOME/.local/ollama-v0.40.21"
+export OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1
+"$prefix/bin/ollama" serve
+```
+
+In a second terminal, pull the model from the registry through that local service.
+
+```sh
+OLLAMA_HOST=127.0.0.1:11434 "$HOME/.local/ollama-v0.40.21/bin/ollama" pull qwen2.5:0.5b
+```
+
+Stop the staging server with Ctrl-C. In the first terminal run `scripts/droplet/mvp8-session.sh --deep`. It runs the environment check first and then tests the locally staged model. Use `--deep --model NAME` for another model.
+
 ## Out of scope
 
 - Pulling models, creating Modelfiles, and managing the service (install, start, stop, configure)
