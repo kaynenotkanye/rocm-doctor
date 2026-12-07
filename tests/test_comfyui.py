@@ -92,7 +92,7 @@ device = dict(name="cuda:0 AMD device 0 : native", type="cuda", index=0, vram_to
 if case == "cpu":
     device = dict(name="cpu", type="cpu", index=None, vram_total=0, vram_free=0)
 stats = dict(system=dict(comfyui_version="0.9.0", pytorch_version="test", python_version="3.12",
-                         argv=["main.py"] + ([] if case == "argv" else args)),
+                         argv=[os.path.abspath(__file__)] + ([] if case == "argv" else args)),
              devices=[] if case == "no-devices" else [device])
 
 
@@ -200,6 +200,10 @@ class ComfyUiTests(unittest.TestCase):
                 time.sleep(0.05)
 
     def test_default_run(self):
+        # Hide any packaging the host interpreter has, such as Ubuntu's python3-packaging in dist-packages.
+        blocker = Path(self.site).parent / "no-packaging"
+        write(blocker / "packaging.py", "raise ImportError('hidden by the test')\n")
+        self.env["PYTHONPATH"] = os.pathsep.join((str(blocker), self.env["PYTHONPATH"]))
         code, findings, report = self.run_cli(deep=False)
         self.assertEqual(code, 0, findings)
         self.assertEqual(report["verification_level"], "configuration-and-enumeration")
