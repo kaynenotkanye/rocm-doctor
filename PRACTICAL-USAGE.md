@@ -4,6 +4,8 @@ After [MVP-9](MVP-9.md), I want to use ROCm Doctor alongside regular work on the
 
 ## Run real inference
 
+If you need the ROCm Doctor CLI, follow the [PyPI installation instructions](README.md#quick-start).
+
 Start with a ROCm Doctor check for the backend you plan to use, then run the application directly. A passing deep check tells you that a short workload ran under the tested conditions. Longer sessions and different inputs give you a chance to see what happens in everyday use.
 
 - **llama.cpp.** Run a local GGUF with a few short prompts, then try a longer prompt or a different context size. Check the application's output for GPU layer offload. [llama.cpp setup and checks](README.md#check-an-installed-llamacpp-build)

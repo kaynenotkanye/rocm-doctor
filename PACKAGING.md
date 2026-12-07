@@ -18,7 +18,7 @@ This specification supplements `SPECS.md`, `MVP-1.md`, and `MVP-2.md`. It captur
 | Argument parsing | `argparse` |
 | Testing | `unittest` |
 | Build automation | Justfile |
-| Primary distribution | Universal Python wheel via PyPI, subject to package-name availability |
+| Primary distribution | Universal Python wheel via PyPI |
 | Secondary distribution | Executable Python zipapp |
 | Legacy packaging | No `setup.py` or runtime `requirements.txt` required |
 
@@ -32,7 +32,7 @@ Build and publishing tools may be third-party packages; they are not runtime dep
 - Python module invocation: `python3 -m rocm_doctor`
 - Console entry point: `rocm_doctor.cli:main`
 
-The package name on PyPI must be checked before publication. No existing package ownership is assumed.
+The package is published as [`rocm-doctor` on PyPI](https://pypi.org/project/rocm-doctor/).
 
 ## 4. Repository structure
 
@@ -130,23 +130,25 @@ All invocation methods shall use the same entry point and preserve diagnostic ex
 
 ## 7. Installation methods
 
-### 7.1 PyPI (after publication)
+### 7.1 Install from PyPI
 
-Within an activated virtual environment or other pip-managed environment:
+Use Python 3.12 or newer. Create a virtual environment and install the published CLI:
 
 ```bash
-python3 -m pip install rocm-doctor
-rocm-doctor --help
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install rocm-doctor
+rocm-doctor --version
 rocm-doctor
 ```
 
-The `pip install` operation installs the package and generates the executable automatically. No manually created symlinks or wrappers are required.
+The install creates the `rocm-doctor` executable in the virtual environment. Set up ROCm and any target software separately.
 
 ### 7.2 Ubuntu and externally managed Python environments
 
 Ubuntu 24.04 system Python is generally protected by PEP 668. Running pip against the system environment may fail, including when running as root. Do not require users to disable this protection or use `--break-system-packages`.
 
-For public CLI installation, recommend either pipx or uv (if already installed):
+If you already use pipx or uv, these tools can install the CLI from PyPI in an isolated environment:
 
 ```bash
 pipx install rocm-doctor
@@ -154,9 +156,11 @@ pipx install rocm-doctor
 uv tool install rocm-doctor
 ```
 
-For pipx, `pipx ensurepath` may be necessary, followed by opening a new shell. These tools isolate the CLI in its own environment; they are optional installation tools, not dependencies of ROCm Doctor.
+For pipx, `pipx ensurepath` may be necessary, followed by opening a new shell.
 
-### 7.3 Local source installation (before publication)
+### 7.3 Install from a source checkout
+
+Run these commands from the repository root to install your local checkout:
 
 ```bash
 python3 -m venv .venv
@@ -176,11 +180,11 @@ Ubuntu may require the `python3-venv` OS package to create virtual environments.
 ### 7.4 Other installation methods
 
 ```bash
-# From a Git repository (replace OWNER with the actual owner):
-python -m pip install git+https://github.com/OWNER/rocm-doctor.git
+# From GitHub:
+python -m pip install git+https://github.com/kaynenotkanye/rocm-doctor.git
 
-# From a locally built wheel:
-python -m pip install dist/rocm_doctor-0.1.0-py3-none-any.whl
+# From a locally built 0.4.0 wheel:
+python -m pip install dist/rocm_doctor-0.4.0-py3-none-any.whl
 ```
 
 Use an appropriate virtual environment for these commands. Git installation additionally requires Git and connectivity to the repository.
@@ -266,7 +270,7 @@ A release should provide:
 
 The universal wheel tag describes the Python package itself, not universal operating system support. Initial diagnostic support remains Linux/Ubuntu as defined in the project specifications.
 
-PyPI publication requires an available distribution name, an authorized publishing account, and a deliberate release process. Automated publishing, signing, checksums and trusted publishing may be added later. No credentials shall be committed to the repository or bundled with artifacts.
+The wheel and source distribution are published on PyPI. Version 0.4.0 includes both files. Future uploads require authorization for the PyPI project. Automated publishing, signing, checksums and trusted publishing may be added later. No credentials shall be committed to the repository or bundled with artifacts. [PyPI release files](https://pypi.org/project/rocm-doctor/0.4.0/#files)
 
 ## 11. Packaging acceptance criteria
 
