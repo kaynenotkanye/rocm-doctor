@@ -1,6 +1,6 @@
 # ROCm Doctor roadmap
 
-The current CLI version is **0.5.0**. Live validations use an AMD Instinct MI300X VF running Ubuntu. The [backlog](BACKLOG.md) collects unscheduled ideas.
+The current CLI version is **1.0.0**. Live validations use an AMD Instinct MI300X VF running Ubuntu. The [backlog](BACKLOG.md) collects unscheduled ideas.
 
 | Milestone | Status | Version | Scope |
 |---|---|---|---|
@@ -15,17 +15,10 @@ The current CLI version is **0.5.0**. Live validations use an AMD Instinct MI300
 | [MVP-8](MVP-8.md) | Validated on MI300X | TBD | Ollama installation, local service, and GPU offload checks with an optional short generation |
 | [MVP-9](MVP-9.md) | Validated on MI300X | 0.5.0 | vLLM environment and ROCm platform checks with an optional offline generation on the GPU |
 
-## Planned releases
+## Release milestones
 
-- **0.5.0:** Release vLLM support (MVP-9) after verifying ROCm platform detection and offline GPU token generation on the Ubuntu MI300X reference host.
-- **1.0.0:** Add ComfyUI support (MVP-5) after verifying its installation, dependencies, and ROCm GPU visibility on the same host. The release includes both ComfyUI and vLLM.
-
-## 1.0.0 release requirements
-
-Implement both MVP-5 and MVP-9 and complete their verification on the Ubuntu MI300X reference host before releasing 1.0.0.
-
-- **ComfyUI:** Verify installation, dependencies, and ROCm GPU visibility using the interpreter that launches ComfyUI. Record the installation revision and interpreter. [MVP-5 verification](MVP-5.md#verification-and-definition-of-done). Validated on the MI300X on 2026-12-07 with ComfyUI `v0.47.3`. See the [validation record](MVP-5.md#live-validation).
-- **vLLM:** Verify ROCm platform detection and offline token generation on the GPU. Record the tested versions, GPU, model, attention backend, and generated token count. [MVP-9 verification](MVP-9.md#verification-and-definition-of-done)
+- **0.5.0** introduced vLLM support. The MI300X run verified ROCm platform detection and offline GPU token generation. [MVP-9 validation](MVP-9.md#live-validation)
+- **1.0.0** adds ComfyUI alongside vLLM. The MI300X run verified ComfyUI `v0.47.3` installation, dependencies, device selection, GPU computation, and headless server startup. [MVP-5 validation](MVP-5.md#live-validation)
 
 ## Milestone dependencies
 

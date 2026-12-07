@@ -49,19 +49,19 @@ Each `MVP-*.md` holds its milestone's details, tested versions, and validation r
 | Milestone | Target | State |
 |---|---|---|
 | MVP-1 to MVP-4 | core, `llama.cpp`, `pytorch` | Validated on the MI300X |
-| MVP-5 | `comfyui` | **In progress.** Implemented on the Mac. Awaiting the droplet session (see "Current handoff" below). Required for 1.0.0. |
+| MVP-5 | `comfyui` | Validated on the MI300X with ComfyUI `v0.47.3`. See [live validation](MVP-5.md#live-validation). |
 | MVP-6 and MVP-6.5 | `peft` (`--mode lora` and `--mode qlora`) | Validated on the MI300X |
 | MVP-7 | `diffusers` | Validated on the MI300X |
 | MVP-8 | `ollama` | Validated on the MI300X |
 | MVP-9 | `vllm` | Validated on the MI300X |
 
 - Items in the "Open decisions" tables of `MVP-6.md`, `MVP-6.5.md`, `MVP-7.md`, and `MVP-9.md` are unsettled, including any `PROVISIONAL` defaults in the code. Leave them for the maintainer.
-- MVP-5 has no decisions left for the maintainer. The remaining ones are delegated to the droplet agent (see "Current handoff" below).
+- MVP-5's droplet decisions are recorded in [Settled decisions](MVP-5.md#settled-decisions). The validation record includes the reproduction commands and the expected failure cases.
 - `scripts/droplet/mvp6-session.sh` has never been run end to end. Don't run it without maintainer direction.
 
 ## Handoff to an agent on the GPU droplet
 
-Development happens on the Mac. Live validation happens on the droplet, often run by a different agent that starts with no conversation history. This section is that agent's brief. The maintainer starts it with a short message naming the branch, the milestone, and anything delegated. For MVP-5: "Read AGENTS.md. Run the MVP-5 droplet session on branch `mvp-5-comfyui`. You decide the items delegated to you in `MVP-5.md`."
+Development happens on the Mac. A separate agent can run live validation on the droplet using the instructions below. The maintainer names the branch, the milestone, and any delegated decisions.
 
 ### If you are the agent on the droplet
 
@@ -92,18 +92,3 @@ Development happens on the Mac. Live validation happens on the droplet, often ru
 ### If you are the agent on the Mac
 
 Before a droplet session, make sure the milestone's session script collects everything the definition of done needs, and that the milestone document says what is delegated. Tell the maintainer which branch to push and the message to give the droplet agent. Afterwards, unpack the handoff archive, review the patch and logs against the report, and leave the changes unstaged for the maintainer. Move measurements into the milestone document if the droplet agent did not.
-
-### Current handoff: MVP-5 (ComfyUI)
-
-- **Branch:** `mvp-5-comfyui`. The maintainer pushes it before the session.
-- **Run:** `scripts/droplet/mvp5-session.sh` from the repository. It needs root or passwordless sudo, because step `00-prepare` runs `scripts/comfyui/prepare.sh` (`apt-get install` of `python3.12-venv`, `git`, `curl`, `util-linux`, and `iproute2`). It installs ComfyUI and its own `.venv` in `~/ComfyUI-rocm-doctor`. That downloads ROCm PyTorch and ComfyUI's Python dependencies, but no models.
-- **Expected failures:** `10-doctor-no-gpu` and `11-doctor-bad-path` should exit 1 with a clear finding. `15-raw-server-no-gpu` shows what ComfyUI reports without a GPU and may fail either way. Record the result. Every other step should exit 0, except that `07-doctor-comfyui-env` may exit 0 with a `comfyui.coverage` WARN.
-- **Delegated to you:** every row in "Decisions delegated to the droplet agent" in `MVP-5.md`. These are the ComfyUI revision, the install method, the installation markers, the server launch flags and data directory, the timeouts, and the server's GPU evidence. That table gives the placeholder and the session steps that supply the evidence for each.
-  - Keep a placeholder when the evidence supports it, and remove its `PROVISIONAL` marker in the code.
-  - Otherwise make the smallest change the evidence supports, run `just test` (or `PYTHONPATH=src python3 -m unittest discover -s tests`), and rerun the session. Update the Mac test fixtures in `tests/test_comfyui.py` if the real `/system_stats` response or flags differ from them.
-  - For the revision: if the newest release fails for reasons unrelated to ROCm Doctor, rerun with the previous one (`scripts/droplet/mvp5-session.sh <tag>`).
-  - Record each choice with its evidence in "Live validation" and move its row into "Settled decisions", marked "Droplet agent".
-- **Also record** whether the import in step 05 parsed arguments, the offline run in step 12, and whether the dependency check found `packaging` (step 07).
-- **Not yours:** the settled decisions in `MVP-5.md`. If the evidence contradicts one, report it instead of changing it.
-- **Definition of done:** "Live validation" must include the ComfyUI revision, the interpreter, ComfyUI's selected device, the computation result, and the devices the server reported.
-- **Likely snags:** the code's assumptions about ComfyUI internals come from memory and are untested. A missing flag in step 04 falls under the delegated launch-flags decision, so fix it. If step 05 shows that importing `comfy.model_management` parses arguments, the device check fails for that reason. That isn't delegated: report it rather than reworking the probe, unless a one-line fix unblocks the run.

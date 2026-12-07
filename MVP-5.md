@@ -1,6 +1,6 @@
 # MVP-5 — ComfyUI on ROCm
 
-Status: Validated on the MI300X on 2026-12-07. Planned for 1.0.0. | Depends on MVP-4.
+Status: Validated on the MI300X on 2026-12-07. | ROCm Doctor version: 1.0.0. | Depends on MVP-4.
 
 ## Objective
 

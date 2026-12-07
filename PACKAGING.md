@@ -183,8 +183,8 @@ Ubuntu may require the `python3-venv` OS package to create virtual environments.
 # From GitHub:
 python -m pip install git+https://github.com/kaynenotkanye/rocm-doctor.git
 
-# From a locally built 0.4.0 wheel:
-python -m pip install dist/rocm_doctor-0.4.0-py3-none-any.whl
+# From a locally built 1.0.0 wheel:
+python -m pip install dist/rocm_doctor-1.0.0-py3-none-any.whl
 ```
 
 Use an appropriate virtual environment for these commands. Git installation additionally requires Git and connectivity to the repository.
@@ -270,7 +270,7 @@ A release should provide:
 
 The universal wheel tag describes the Python package itself, not universal operating system support. Initial diagnostic support remains Linux/Ubuntu as defined in the project specifications.
 
-The wheel and source distribution are published on PyPI. Version 0.4.0 includes both files. Future uploads require authorization for the PyPI project. Automated publishing, signing, checksums and trusted publishing may be added later. No credentials shall be committed to the repository or bundled with artifacts. [PyPI release files](https://pypi.org/project/rocm-doctor/0.4.0/#files)
+Releases on PyPI include a wheel and source distribution. Build both files from the release commit, check both with `twine check`, and install the wheel in a fresh virtual environment to verify `rocm-doctor --version`. Upload the checked files with Twine, then verify a fresh install from PyPI. Keep upload credentials out of the repository and release artifacts. [PyPI releases](https://pypi.org/project/rocm-doctor/#history)
 
 ## 11. Packaging acceptance criteria
 
