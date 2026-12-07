@@ -1,6 +1,6 @@
 # MVP-5 — ComfyUI on ROCm
 
-Status: Deferred | Depends on MVP-4. No other milestone depends on MVP-5, so deferring it blocks nothing. The number and feature IDs F-026 to F-028 are unchanged.
+Status: Planned for 1.0.0 | Depends on MVP-4.
 
 ## Objective
 

@@ -1,6 +1,6 @@
 # MVP-9 — vLLM on ROCm
 
-Status: Planned | Depends on MVP-4, whose PyTorch environment and HIP device checks it reuses. Does not depend on MVP-5 (deferred), MVP-6 to MVP-8.
+Status: Planned for 1.0.0 | Depends on MVP-4, whose PyTorch environment and HIP device checks it reuses.
 
 ## Objective
 

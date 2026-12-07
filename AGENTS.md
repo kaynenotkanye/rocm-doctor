@@ -45,7 +45,7 @@ Pinned versions record what has been tested. They are not requirements.
 ## Milestone state (as of 2026-12-05)
 
 - MVP-1 to MVP-4 are implemented and validated on the MI300X (version 0.4.0).
-- MVP-5 (ComfyUI) is deferred.
+- MVP-5 (ComfyUI) is planned for 1.0.0. Complete its live verification on the MI300X before the release, along with MVP-9 (vLLM).
 - **MVP-6 (LoRA, `--target peft --mode lora`) is implemented and validated on the MI300X.** See "Live validation" and "Open decisions" in `MVP-6.md` for the tested package versions and provisional defaults.
 - **MVP-6.5 (QLoRA, `--mode qlora --model DIR`) is implemented and validated on the MI300X.** The tested combination uses `bitsandbytes` 0.50.2 and `Qwen/Qwen2.5-0.5B-Instruct`. Users may pass other local models through `--model`. See "Live validation" and "Open decisions" in `MVP-6.5.md`.
 - **MVP-7 (Diffusers, `--target diffusers`) is implemented and validated on the MI300X with Diffusers 0.43.0.** See "Live validation" and "Droplet measurements" in `MVP-7.md`, and "MVP-7 droplet session" below. Its reference model is `nota-ai/bk-sdm-v2-tiny`: ungated, CreativeML OpenRAIL-M, about 1.5 GB of fp16 safetensors. The deep probe runs one UNet pass, not a full image. The maintainer decided that image generation is unnecessary. "Settled decisions" in `MVP-7.md` lists what is decided. Every item in its "Open decisions" is unsettled. Leave them for the maintainer to decide.
