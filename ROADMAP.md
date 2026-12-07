@@ -1,6 +1,6 @@
 # ROCm Doctor roadmap
 
-The current CLI version is **0.4.0**. Live validations use an AMD Instinct MI300X VF running Ubuntu. The [backlog](BACKLOG.md) collects unscheduled ideas.
+The current CLI version is **0.5.0**. Live validations use an AMD Instinct MI300X VF running Ubuntu. The [backlog](BACKLOG.md) collects unscheduled ideas.
 
 | Milestone | Status | Version | Scope |
 |---|---|---|---|
