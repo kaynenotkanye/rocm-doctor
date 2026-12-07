@@ -20,4 +20,4 @@ If a workload fails after the doctor passes, or the doctor flags a setup that wo
 
 I also want to learn ComfyUI as a user and build image workflows I can reuse. Start with a basic text-to-image workflow and save it once it runs. Change one setting at a time, such as the seed or image size, and see how it affects the result. From there, try adapting the workflow for something you want to make, such as refining an existing image or upscaling a result.
 
-ComfyUI remains deferred on the [ROCm Doctor roadmap](ROADMAP.md). These exercises can be done directly in ComfyUI.
+These exercises can be done directly in ComfyUI. ROCm Doctor's ComfyUI environment checks are planned for [1.0.0](ROADMAP.md#100-release-requirements).
