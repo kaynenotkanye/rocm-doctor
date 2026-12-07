@@ -1,17 +1,47 @@
 [build-system]
-requires = ["setuptools>=61"]
+# 77 is the first Setuptools release that accepts the SPDX `license` string
+# and `license-files` (PEP 639).
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "rocm-doctor"
-version = "0.4.0"
+dynamic = ["version"]
 description = "Read-only AMD ROCm diagnostics"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "kaynenotkanye" }]
+keywords = ["rocm", "amd", "gpu", "hip", "diagnostics", "pytorch", "llama.cpp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: GPU",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Hardware",
+    "Topic :: Utilities",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/kaynenotkanye/rocm-doctor"
+Source = "https://github.com/kaynenotkanye/rocm-doctor"
+Issues = "https://github.com/kaynenotkanye/rocm-doctor/issues"
 
 [project.scripts]
 rocm-doctor = "rocm_doctor.cli:main"
+
+[tool.setuptools.dynamic]
+# Single source of truth: `rocm-doctor --version` reads the same value.
+version = { attr = "rocm_doctor.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
