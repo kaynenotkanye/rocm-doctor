@@ -22,7 +22,19 @@ For a standalone vLLM installation, see the [ROCm wheel installer and environmen
 
 ## Quick start
 
-From the project root (the directory containing `pyproject.toml`), run the checks as the same user who runs your GPU workload. Device permissions are checked for that user.
+Install ROCm Doctor from [PyPI](https://pypi.org/project/rocm-doctor/) in a Python 3.12+ virtual environment. Run the checks as the same user who runs your GPU workload, since device permissions are checked for that user.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install rocm-doctor
+rocm-doctor --version
+rocm-doctor --verbose
+```
+
+### Run from a source checkout
+
+From the project root (the directory containing `pyproject.toml`), run:
 
 ```sh
 PYTHONPATH=src python3 -m rocm_doctor
@@ -31,13 +43,7 @@ PYTHONPATH=src python3 -m rocm_doctor --json
 PYTHONPATH=src python3 -m rocm_doctor --list-targets
 ```
 
-To install the CLI on Ubuntu, create a virtual environment from the project root and run the installed command.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/rocm-doctor --verbose
-```
+To install the checkout into an activated virtual environment, run `python -m pip install .` from the project root.
 
 Alternatively, run `just zipapp` and invoke `./dist/rocm-doctor`. Use `just test` for the fixture and CLI suite. With the Python build frontend installed, `just build` produces a wheel and source distribution.
 
