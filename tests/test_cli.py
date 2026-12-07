@@ -71,7 +71,7 @@ class ArgumentValidation(CliHarness):
         model_rule = "use --target llama.cpp --deep --model GGUF together"
         any_model_rule = ("use --target llama.cpp --deep --model GGUF or "
                           "--target peft --deep --mode qlora --model DIR or "
-                          "--target diffusers --deep --model DIR or --target ollama --deep --model NAME together")
+                          "--target diffusers --deep --model DIR or --target ollama --deep --model NAME or --target vllm --deep --model DIR together")
         peft_model_rule = "use --target peft --deep --mode qlora --model DIR together"
         cases = [
             (["--model", "m.gguf"], any_model_rule),
@@ -86,9 +86,9 @@ class ArgumentValidation(CliHarness):
             (["--list-targets", "--deep"], "--deep requires --target"),
             (["--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
             (["--target", "pytorch", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
-            (["--python", "python"], "--python requires --target pytorch or peft or diffusers"),
-            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft or diffusers"),
-            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft or diffusers"),
+            (["--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
+            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
+            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
             (["--target", "unknown"], "invalid choice: 'unknown'"),
             (["--list-targets", "--target", "llama.cpp"], "not allowed with argument"),
             (["--targ", "pytorch"], "unrecognized arguments"),
@@ -104,6 +104,8 @@ class ArgumentValidation(CliHarness):
             (["--target", "llama.cpp", "--deep", "--mode", "qlora", "--model", "m.gguf"],
              "--mode requires --target peft"),
             (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
+            (["--target", "vllm", "--deep"], "use --target vllm --deep --model DIR together"),
+            (["--target", "vllm", "--model", "m"], "use --target vllm --deep --model DIR together"),
             (["--target", "diffusers", "--model", "m"], "use --target diffusers --deep --model DIR together"),
             (["--target", "diffusers", "--deep"], "use --target diffusers --deep --model DIR together"),
             (["--target", "diffusers", "--mode", "lora"], "--mode requires --target peft"),
@@ -130,10 +132,10 @@ class ArgumentValidation(CliHarness):
         self.diagnose.assert_not_called()
 
     def test_list_targets(self):
-        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\ndiffusers\nollama\n"))
+        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\ndiffusers\nollama\nvllm\n"))
         code, out, _ = self.run_cli("--list-targets", "--json")
-        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft", "diffusers", "ollama"]))
-        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft", "diffusers", "ollama"))
+        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm"]))
+        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm"))
         self.diagnose.assert_not_called()
 
 

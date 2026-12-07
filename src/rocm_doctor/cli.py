@@ -10,6 +10,7 @@ from .llama_cpp import check_llama_cpp
 from .ollama import check_ollama
 from .peft import MODES, check_peft
 from .pytorch import check_pytorch
+from .vllm import check_vllm
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,9 @@ TARGET_SPECS = {
                      options=("target_path",), needs_model=lambda args: args.deep,
                      model_usage="--target ollama --deep --model NAME",
                      deep_verdict="Functional Ollama verdict:"),
+    "vllm": Target(run=lambda report, args: check_vllm(report, args.python, model=args.model),
+                   options=("python",), needs_model=lambda args: args.deep,
+                   model_usage="--target vllm --deep --model DIR", deep_verdict="Functional vLLM verdict:"),
 }
 TARGETS = tuple(TARGET_SPECS)
 # Target-specific options other than --model, in validation order, with their flag.
@@ -85,10 +89,10 @@ def main(argv=None):
     selection.add_argument("--target", choices=TARGETS, help="run additional diagnostics for this target")
     selection.add_argument("--list-targets", action="store_true", help="list supported targets and exit")
     parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables")
-    parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, or Diffusers")
+    parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, Diffusers, or vLLM")
     parser.add_argument("--deep", action="store_true", help="run the selected target's GPU functional probe")
     parser.add_argument("--model", metavar="MODEL",
-                        help="local model: a GGUF for llama.cpp, a directory for PEFT QLoRA or Diffusers, or a pulled Ollama name")
+                        help="local model: a GGUF for llama.cpp, a directory for PEFT QLoRA, Diffusers, or vLLM, or a pulled Ollama name")
     parser.add_argument("--mode", choices=MODES, help="fine-tuning mode for the PEFT target")
     args = parser.parse_args(argv)
     validate(parser, args)
