@@ -17,6 +17,7 @@ See [Practical usage after MVP-9](https://github.com/kaynenotkanye/rocm-doctor/b
 | [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | Verify one LoRA or [QLoRA](#check-a-peft-environment-for-qlora) training step |
 | [`diffusers`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
 | [`ollama`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
+| [`vllm`](MVP-9.md#cli) | Inspect PyTorch HIP devices, vLLM’s ROCm platform and Triton | `--deep --model DIR` generates tokens offline and reports the device and attention backend. |
 
 For a standalone vLLM installation, see the [ROCm wheel installer and environment check](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-9.md#standalone-install-and-verification).
 

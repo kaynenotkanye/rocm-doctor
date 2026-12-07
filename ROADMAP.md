@@ -13,7 +13,7 @@ The current CLI version is **0.4.0**. Live validations use an AMD Instinct MI300
 | [MVP-6.5](MVP-6.5.md) | Implemented and validated | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
 | [MVP-7](MVP-7.md) | Validated on MI300X | TBD | Diffusers environment checks and an optional local GPU denoising step |
 | [MVP-8](MVP-8.md) | Validated on MI300X | TBD | Ollama installation, local service, and GPU offload checks with an optional short generation |
-| [MVP-9](MVP-9.md) | Planned | 0.5.0 | vLLM environment and ROCm platform checks with an optional offline generation on the GPU |
+| [MVP-9](MVP-9.md) | Validated on MI300X | 0.5.0 | vLLM environment and ROCm platform checks with an optional offline generation on the GPU |
 
 ## Planned releases
 
@@ -35,4 +35,4 @@ MVP-6.5 also depends on MVP-6 and adds the QLoRA slice. ComfyUI and vLLM can be 
 
 MVP-8 (Ollama) depends only on the core checks. It does not reuse the PyTorch checks. The tested release and probe decisions are recorded in MVP-8.md.
 
-MVP-9 (vLLM) depends on MVP-4 and reuses its PyTorch checks. The proposed standalone Python environment and open decisions are recorded in MVP-9.md.
+MVP-9 (vLLM) depends on MVP-4 and reuses its PyTorch checks. The tested standalone Python environment and open decisions are recorded in MVP-9.md.

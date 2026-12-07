@@ -42,15 +42,15 @@ Pinned versions record what has been tested. They are not requirements.
 - **Git: the maintainer stages and commits.** Never run `git add` or `git commit`, and never write commit messages. Leave all changes unstaged in the working tree and summarize what changed, so the maintainer can review, stage, and commit with their own messages. The maintainer also pushes, opens PRs, and merges.
 - **Branches:** use one branch for related work, never `main`, and don't create several. After a merge, switch back to `main`, fast-forward it, and delete the local branch when asked.
 
-## Milestone state (as of 2026-12-05)
+## Milestone state (as of 2026-12-07)
 
 - MVP-1 to MVP-4 are implemented and validated on the MI300X (version 0.4.0).
-- MVP-5 (ComfyUI) is planned for 1.0.0. Complete its live verification on the MI300X before the release, along with MVP-9 (vLLM).
+- MVP-5 (ComfyUI) is planned for 1.0.0. Complete its live verification on the MI300X before the release.
 - **MVP-6 (LoRA, `--target peft --mode lora`) is implemented and validated on the MI300X.** See "Live validation" and "Open decisions" in `MVP-6.md` for the tested package versions and provisional defaults.
 - **MVP-6.5 (QLoRA, `--mode qlora --model DIR`) is implemented and validated on the MI300X.** The tested combination uses `bitsandbytes` 0.50.2 and `Qwen/Qwen2.5-0.5B-Instruct`. Users may pass other local models through `--model`. See "Live validation" and "Open decisions" in `MVP-6.5.md`.
 - **MVP-7 (Diffusers, `--target diffusers`) is implemented and validated on the MI300X with Diffusers 0.43.0.** See "Live validation" and "Droplet measurements" in `MVP-7.md`, and "MVP-7 droplet session" below. Its reference model is `nota-ai/bk-sdm-v2-tiny`: ungated, CreativeML OpenRAIL-M, about 1.5 GB of fp16 safetensors. The deep probe runs one UNet pass, not a full image. The maintainer decided that image generation is unnecessary. "Settled decisions" in `MVP-7.md` lists what is decided. Every item in its "Open decisions" is unsettled. Leave them for the maintainer to decide.
 - **MVP-8 (Ollama, `--target ollama`) is implemented and validated on the MI300X.** The reference model is `qwen2.5:0.5b`, staged outside the doctor. See “Live validation” in `MVP-8.md` for the tested Ollama release and offload evidence.
-- **MVP-9 (vLLM)** has Mac-tested preparation and offline-install helpers. The doctor target is still planned. Start with [Mac preparation and handoff](MVP-9.md#mac-preparation-and-handoff). The Mac resolved all 254 packages after building AMD’s small ROCm metapackage for gfx942. Fixture installation passed. Stage the optional production wheelhouse on the Mac if using offline installation, then verify the staged Qwen directory with `fetch-qwen.sh --check-only --with-tokenizer DIR`. On the externally managed MI300X host, install into `.venv-vllm`, run `scripts/vllm/verify.sh`, exercise offline Qwen inference, and record versions, GPU and generation results in `MVP-9.md`. Leave its open decisions to the maintainer.
+- **MVP-9 (vLLM, `--target vllm`) is implemented and validated on the MI300X.** The tested engine generated four tokens offline with Qwen and the ROCm attention backend. See [Live validation](MVP-9.md#live-validation) for the wheel library path, Python development headers and reproduce command. Leave the provisional defaults in its “Open decisions” table for the maintainer.
 
 ## Combined droplet script (MVP-6 and MVP-6.5)
 
