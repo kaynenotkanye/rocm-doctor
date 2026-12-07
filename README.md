@@ -18,7 +18,7 @@ See [Practical usage after MVP-9](https://github.com/kaynenotkanye/rocm-doctor/b
 | [`diffusers`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
 | [`ollama`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
 | [`comfyui`](#check-a-comfyui-installation) | Inspect the installation, its revision and base requirements, and PyTorch HIP devices in ComfyUI's interpreter | `--deep` checks ComfyUI's device selection, runs a computation on that device, and starts a headless server to read the devices it reports. Validated on the MI300X with ComfyUI `v0.47.3`. |
-| [`vllm`](MVP-9.md#cli) | Inspect PyTorch HIP devices, vLLM’s ROCm platform and Triton | `--deep --model DIR` generates tokens offline and reports the device and attention backend. |
+| [`vllm`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-9.md#cli) | Inspect PyTorch HIP devices, vLLM’s ROCm platform and Triton | `--deep --model DIR` generates tokens offline and reports the device and attention backend. |
 
 For a standalone vLLM installation, see the [ROCm wheel installer and environment check](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-9.md#standalone-install-and-verification).
 
@@ -163,16 +163,21 @@ Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` im
 
 ## Check a ComfyUI installation
 
-Pass both the ComfyUI installation directory and the interpreter that launches it. To set up the tested installation on Ubuntu 24.04, run these commands from the repository root. The prepare step needs root or sudo for `apt-get`.
+With ROCm Doctor 1.0.0 installed, pass the ComfyUI directory and the interpreter that launches it. Use `--deep` for the GPU computation and server check.
+
+```sh
+rocm-doctor --target comfyui --target-path /opt/ComfyUI --python /opt/ComfyUI/.venv/bin/python
+rocm-doctor --target comfyui --target-path /opt/ComfyUI --python /opt/ComfyUI/.venv/bin/python --deep --json
+```
+
+To reproduce the tested installation on Ubuntu 24.04, run these setup helpers from the repository root. The prepare step needs root or sudo for `apt-get`.
 
 ```sh
 scripts/comfyui/prepare.sh
 scripts/comfyui/install.sh ~/ComfyUI-rocm-doctor v0.47.3
-PYTHONPATH=src python3 -m rocm_doctor --target comfyui --target-path ~/ComfyUI-rocm-doctor \
-  --python ~/ComfyUI-rocm-doctor/.venv/bin/python
-PYTHONPATH=src python3 -m rocm_doctor --target comfyui --target-path ~/ComfyUI-rocm-doctor \
-  --python ~/ComfyUI-rocm-doctor/.venv/bin/python --deep --json
 ```
+
+Use `~/ComfyUI-rocm-doctor` and its `.venv/bin/python` in the checks above.
 
 The default check reports the ComfyUI version and git revision. It checks each entry in `requirements.txt` against the interpreter's installed packages and runs the PyTorch HIP checks in that interpreter. Custom nodes are never read or loaded.
 

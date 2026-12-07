@@ -1,6 +1,6 @@
 # MVP-9 — vLLM on ROCm
 
-Status: Implemented and validated on MI300X | Planned release: 0.5.0 | Depends on MVP-4, whose PyTorch environment and HIP device checks it reuses.
+Status: Implemented and validated on MI300X | First released in 0.5.0 | Depends on MVP-4, whose PyTorch environment and HIP device checks it reuses.
 
 ## Objective
 
