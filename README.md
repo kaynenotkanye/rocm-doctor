@@ -6,19 +6,19 @@ The tool was developed for Ubuntu GPU droplets in the **AMD Developer Cloud (pow
 
 The CLI requires Python 3.12+ and uses only the standard library. Target checks use your existing llama.cpp executables or PyTorch environment. Checks run offline. The setup helpers use the network to obtain source code or packages.
 
-See the [roadmap](ROADMAP.md) and [reporting contract](SPECS.md) for milestone and reporting details.
+See the [roadmap](https://github.com/kaynenotkanye/rocm-doctor/blob/main/ROADMAP.md) and [reporting contract](https://github.com/kaynenotkanye/rocm-doctor/blob/main/SPECS.md) for milestone and reporting details.
 
-See [Practical usage after MVP-9](PRACTICAL-USAGE.md) for ideas on exercising inference backends and building your own image workflows.
+See [Practical usage after MVP-9](https://github.com/kaynenotkanye/rocm-doctor/blob/main/PRACTICAL-USAGE.md) for ideas on exercising inference backends and building your own image workflows.
 
 | Target | Default checks | Opt-in probe |
 |---|---|---|
 | [`llama.cpp`](#check-an-installed-llamacpp-build) | Inspect binaries and enumerate HIP devices | `--deep --model GGUF` verifies local inference and GPU layer offload |
 | [`pytorch`](#check-a-pytorch-environment) | Inspect the Python environment, PyTorch build, and visible HIP devices | `--deep` verifies GPU forward computation and gradients |
 | [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | Verify one LoRA or [QLoRA](#check-a-peft-environment-for-qlora) training step |
-| [`diffusers`](MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
-| [`ollama`](MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
+| [`diffusers`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
+| [`ollama`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
 
-For a standalone vLLM installation, see the [ROCm wheel installer and environment check](MVP-9.md#standalone-install-and-verification).
+For a standalone vLLM installation, see the [ROCm wheel installer and environment check](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-9.md#standalone-install-and-verification).
 
 ## Quick start
 
@@ -103,7 +103,7 @@ Select the first shard for a split GGUF and keep the other shards beside it. The
 
 Both text and JSON reports include model loading, observed layer placement, and generation findings. A passing functional result requires successful completion, full or partial HIP layer offload, and positive completion-token evidence. An unsupported CLI or unrecognized diagnostics yield indeterminate coverage.
 
-The MI300X validation run recorded 50 of 50 layers on `ROCm0` and four generated tokens. See the [live validation record](MVP-3.md#live-validation).
+The MI300X validation run recorded 50 of 50 layers on `ROCm0` and four generated tokens. See the [live validation record](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-3.md#live-validation).
 
 ## Check a PyTorch environment
 
@@ -125,7 +125,7 @@ rocm-doctor --target pytorch --python /opt/ml/.venv/bin/python --deep --json
 
 Omit `--python` to use the interpreter running ROCm Doctor. Point `--python` at the Python executable that runs your workload, especially if PyTorch is installed in a virtual environment. The report shows the Python prefix, PyTorch version, HIP build version and visible devices. PyTorch uses names like `cuda:0` for AMD GPUs in its HIP builds.
 
-With `--deep`, the CLI selects the first visible HIP device and runs a small FP32 forward and backward pass. It verifies GPU tensor placement, synchronization, the computed output and gradients. The default inspection has a 20-second timeout and the separate computation worker has a 60-second timeout. On the MI300X, PyTorch `2.14.1+rocm7.2` reported HIP `7.2.53211` and passed both checks. See the [PyTorch validation record](MVP-4.md#live-validation).
+With `--deep`, the CLI selects the first visible HIP device and runs a small FP32 forward and backward pass. It verifies GPU tensor placement, synchronization, the computed output and gradients. The default inspection has a 20-second timeout and the separate computation worker has a 60-second timeout. On the MI300X, PyTorch `2.14.1+rocm7.2` reported HIP `7.2.53211` and passed both checks. See the [PyTorch validation record](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-4.md#live-validation).
 
 ## Check a PEFT environment for LoRA
 
@@ -138,7 +138,7 @@ PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/p
 PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/python --deep --mode lora --json
 ```
 
-For an existing workload environment, pass its interpreter with `--python`. The default check reports the PyTorch HIP devices and whether Transformers and PEFT can be imported. The deep check builds a tiny model in memory and runs one forward pass, backward pass, and optimizer step on the first visible HIP device. It checks for finite loss and gradients, updated adapter weights, and unchanged base weights. The offline probe uses synthetic inputs and generates its own model weights. See the [MVP-6 specification](MVP-6.md).
+For an existing workload environment, pass its interpreter with `--python`. The default check reports the PyTorch HIP devices and whether Transformers and PEFT can be imported. The deep check builds a tiny model in memory and runs one forward pass, backward pass, and optimizer step on the first visible HIP device. It checks for finite loss and gradients, updated adapter weights, and unchanged base weights. The offline probe uses synthetic inputs and generates its own model weights. See the [MVP-6 specification](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-6.md).
 
 ## Check a PEFT environment for QLoRA
 
@@ -151,4 +151,4 @@ PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/p
   --deep --mode qlora --model /models/Qwen2.5-0.5B-Instruct --json
 ```
 
-Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` imports. The deep probe requires a local model directory with `config.json` and safetensors weights. It checks that packed 4-bit layers run on the selected HIP device and that the training step updates the adapters. The reference Qwen model and the tested versions are recorded in the [MVP-6.5 validation record](MVP-6.5.md#live-validation).
+Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` imports. The deep probe requires a local model directory with `config.json` and safetensors weights. It checks that packed 4-bit layers run on the selected HIP device and that the training step updates the adapters. The reference Qwen model and the tested versions are recorded in the [MVP-6.5 validation record](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-6.5.md#live-validation).
