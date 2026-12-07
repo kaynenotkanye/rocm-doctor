@@ -5,6 +5,7 @@ from typing import Callable, Optional
 
 from . import __version__
 from .checks import diagnose, summarize
+from .comfyui import check_comfyui
 from .diffusers import check_diffusers
 from .llama_cpp import check_llama_cpp
 from .ollama import check_ollama
@@ -20,6 +21,8 @@ class Target:
     run: Callable[[dict, argparse.Namespace], None]
     # Target-specific options this target accepts, by argparse destination. --model is handled separately.
     options: tuple = ()
+    # Options that this target always requires.
+    requires: tuple = ()
     # Options that remain valid without --deep but that --deep requires.
     deep_requires: tuple = ()
     # When this target requires --model. --model is rejected whenever it is not required.
@@ -54,6 +57,9 @@ TARGET_SPECS = {
     "vllm": Target(run=lambda report, args: check_vllm(report, args.python, model=args.model),
                    options=("python",), needs_model=lambda args: args.deep,
                    model_usage="--target vllm --deep --model DIR", deep_verdict="Functional vLLM verdict:"),
+    "comfyui": Target(run=lambda report, args: check_comfyui(report, args.target_path, args.python, deep=args.deep),
+                      options=("target_path", "python"), requires=("target_path", "python"),
+                      deep_verdict="Functional ComfyUI verdict:"),
 }
 TARGETS = tuple(TARGET_SPECS)
 # Target-specific options other than --model, in validation order, with their flag.
@@ -70,6 +76,9 @@ def validate(parser, args):
             parser.error(f"use {' or '.join(usages)} together")
     if args.deep and not args.target:
         parser.error("--deep requires --target")
+    missing = [OPTIONS[option] for option in spec.requires if getattr(args, option) is None] if spec else []
+    if missing:
+        parser.error(f"--target {args.target} requires {' and '.join(missing)}")
     for option in spec.deep_requires if args.deep else ():
         if getattr(args, option) is None:
             parser.error(f"--target {args.target} --deep requires {OPTIONS[option]}")
@@ -88,8 +97,8 @@ def main(argv=None):
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--target", choices=TARGETS, help="run additional diagnostics for this target")
     selection.add_argument("--list-targets", action="store_true", help="list supported targets and exit")
-    parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables")
-    parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, Diffusers, or vLLM")
+    parser.add_argument("--target-path", metavar="DIR", help="search only this directory for target executables, or the ComfyUI installation directory")
+    parser.add_argument("--python", metavar="PATH", help="Python interpreter for PyTorch, PEFT, Diffusers, vLLM, or ComfyUI")
     parser.add_argument("--deep", action="store_true", help="run the selected target's GPU functional probe")
     parser.add_argument("--model", metavar="MODEL",
                         help="local model: a GGUF for llama.cpp, a directory for PEFT QLoRA, Diffusers, or vLLM, or a pulled Ollama name")
