@@ -17,6 +17,7 @@ See [Practical usage after MVP-9](https://github.com/kaynenotkanye/rocm-doctor/b
 | [`peft`](#check-a-peft-environment-for-lora) | Inspect PyTorch HIP devices and Transformers and PEFT imports | Verify one LoRA or [QLoRA](#check-a-peft-environment-for-qlora) training step |
 | [`diffusers`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-7.md#cli) | Inspect PyTorch HIP devices and the Diffusers pipeline import | `--deep --model DIR` checks one local Stable Diffusion UNet forward pass. Validated on the MI300X with Diffusers 0.43.0. |
 | [`ollama`](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-8.md#cli) | Inspect the client, bundled ROCm runtime, and local service | `--deep --model qwen2.5:0.5b` generates tokens with a pulled model, checks GPU offload, and unloads it. |
+| [`comfyui`](#check-a-comfyui-installation) | Inspect the installation, its revision and base requirements, and PyTorch HIP devices in ComfyUI's interpreter | `--deep` checks ComfyUI's device selection, runs a computation on that device, and starts a headless server to read the devices it reports. Validated on the MI300X with ComfyUI `v0.47.3`. |
 | [`vllm`](MVP-9.md#cli) | Inspect PyTorch HIP devices, vLLM’s ROCm platform and Triton | `--deep --model DIR` generates tokens offline and reports the device and attention backend. |
 
 For a standalone vLLM installation, see the [ROCm wheel installer and environment check](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-9.md#standalone-install-and-verification).
@@ -159,3 +160,22 @@ PYTHONPATH=src python3 -m rocm_doctor --target peft --python .venv-pytorch/bin/p
 ```
 
 Use `--mode qlora` alone with the PEFT target to check whether `bitsandbytes` imports. The deep probe requires a local model directory with `config.json` and safetensors weights. It checks that packed 4-bit layers run on the selected HIP device and that the training step updates the adapters. The reference Qwen model and the tested versions are recorded in the [MVP-6.5 validation record](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-6.5.md#live-validation).
+
+## Check a ComfyUI installation
+
+Pass both the ComfyUI installation directory and the interpreter that launches it. To set up the tested installation on Ubuntu 24.04, run these commands from the repository root. The prepare step needs root or sudo for `apt-get`.
+
+```sh
+scripts/comfyui/prepare.sh
+scripts/comfyui/install.sh ~/ComfyUI-rocm-doctor v0.47.3
+PYTHONPATH=src python3 -m rocm_doctor --target comfyui --target-path ~/ComfyUI-rocm-doctor \
+  --python ~/ComfyUI-rocm-doctor/.venv/bin/python
+PYTHONPATH=src python3 -m rocm_doctor --target comfyui --target-path ~/ComfyUI-rocm-doctor \
+  --python ~/ComfyUI-rocm-doctor/.venv/bin/python --deep --json
+```
+
+The default check reports the ComfyUI version and git revision. It checks each entry in `requirements.txt` against the interpreter's installed packages and runs the PyTorch HIP checks in that interpreter. Custom nodes are never read or loaded.
+
+With `--deep`, the CLI imports ComfyUI's device-management code and reports the device it selects. It runs a small forward and backward computation on that device. It then starts ComfyUI on `127.0.0.1` with custom nodes disabled and its writable directories in a temporary directory, and reads the devices from `/system_stats`. The server is always stopped afterwards. No model is loaded and no image is generated.
+
+On the MI300X, ComfyUI `v0.47.3` (commit `e99239bf30d4`) with PyTorch `2.14.1+rocm7.2` (HIP `7.2.53211`) selected `cuda:0 AMD Instinct MI300X VF` and passed the computation. Its server started in about 7 seconds and reported the GPU. See the [ComfyUI validation record](https://github.com/kaynenotkanye/rocm-doctor/blob/main/MVP-5.md#live-validation) for the full set of tested versions.

@@ -13,14 +13,15 @@ import tomllib
 
 from .pytorch import finding_adder, inspect_pytorch, report_computation, run_pytorch_probe, run_worker
 
-# PROVISIONAL, delegated to the droplet agent: the files that identify a ComfyUI installation.
+# The files that identify a ComfyUI installation. Validated against ComfyUI v0.47.3 (MVP-5.md).
 MARKERS = ("main.py", "comfy/model_management.py", "requirements.txt")
-# PROVISIONAL, delegated to the droplet agent: deadlines in seconds, until startup is measured. See MVP-5.md.
-DEPENDENCY_TIMEOUT = 60
-DEVICE_TIMEOUT = 90
-COMPUTE_TIMEOUT = 60
-SERVER_TIMEOUT = 180
-STOP_TIMEOUT = 10
+# Deadlines in seconds: about three times the slowest first run measured on the MI300X droplet, rounded up,
+# and never below the MVP-4 limit for the same PyTorch work. Measurements are in MVP-5.md "Live validation".
+DEPENDENCY_TIMEOUT = 10  # measured 0.1s
+DEVICE_TIMEOUT = 20      # measured 3.2s; imports torch like the MVP-4 inspection, which allows 20s
+COMPUTE_TIMEOUT = 60     # measured 2.1s; the MVP-4 computation, which allows 60s
+SERVER_TIMEOUT = 30      # measured 7.5s
+STOP_TIMEOUT = 10        # measured 0.1s; a grace period before SIGKILL
 POLL_INTERVAL = 0.5
 RESPONSE_LIMIT = 1024 * 1024
 LOG_TAIL_BYTES = 16 * 1024
@@ -35,10 +36,7 @@ def run_comfyui_probe(executable, mode, *args, timeout):
 
 
 def server_arguments(port, scratch):
-    """Loopback only, no custom nodes, and every writable directory in scratch.
-
-    PROVISIONAL, delegated to the droplet agent. See MVP-5.md.
-    """
+    """Loopback only, no custom nodes, and every writable directory in scratch."""
     directories = {name: os.path.join(scratch, name) for name in ("user", "input", "output", "temp")}
     for directory in directories.values():
         os.makedirs(directory, exist_ok=True)
@@ -350,8 +348,8 @@ def report_server(stats, port, selected, server, add):
                 f"started in {server['startup_seconds']}s on 127.0.0.1:{port}"]
     evidence += [f"{device.get('name')} | type {device.get('type')} | VRAM {device.get('vram_total')} bytes"
                  for device in devices]
-    # PROVISIONAL, delegated to the droplet agent: PyTorch labels HIP devices "cuda", and the PyTorch device name
-    # must appear in the server's device name.
+    # PyTorch labels HIP devices "cuda", and the PyTorch device name must appear in the server's device name,
+    # which ComfyUI v0.47.3 reports as "cuda:0 AMD Instinct MI300X VF : native".
     first = devices[0]
     name = str(first.get("name", ""))
     if first.get("type") == "cpu":

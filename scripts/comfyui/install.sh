@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Install ComfyUI at a chosen revision into its own virtual environment on top of ROCm PyTorch.
-# PROVISIONAL, delegated to the droplet agent: this layout and install order. The droplet agent also picks the
-# revision. See MVP-5.md.
+# Layout and install order validated with ComfyUI v0.47.3 on the MI300X droplet. See MVP-5.md.
 set -euo pipefail
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
