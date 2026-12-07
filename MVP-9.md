@@ -30,7 +30,7 @@ Use the MVP-4 interpreter selection rules. `--model` is a local Hugging Face mod
 
 The reference model is `Qwen/Qwen2.5-0.5B-Instruct` at revision `7ae557604adf67be50417f59c2c2f167def9a775`, the same model and revision as [MVP-6.5](MVP-6.5.md). That reuses a staged model and keeps the validation records consistent.
 
-- Unlike the QLoRA probe, vLLM needs the tokenizer. `scripts/models/fetch-qwen.sh` fetches only the files needed for QLoRA. For vLLM it would also need `tokenizer.json`, `tokenizer_config.json`, `vocab.json`, and `merges.txt`, about 11 MB together. The alternative is to have vLLM skip the tokenizer and pass token IDs directly. See "Open decisions".
+- For offline text inference, run `scripts/models/fetch-qwen.sh --with-tokenizer DIRECTORY`. It adds four tokenizer files (about 11 MB) at the pinned revision and reuses verified weights. The default QLoRA download still skips these files. The probe's choice between tokenized text and token IDs remains open.
 - The doctor never downloads the model.
 - Users may pass any other local model through `--model`. Only the reference model is validated.
 
@@ -48,6 +48,32 @@ The installer creates a dedicated environment, installs uv there, and resolves t
 
 **PROVISIONAL:** The wheel method, vLLM 0.34.0+rocm100 and the separate environment are candidates for live validation. The environment verifier accepts other installed releases. [Upstream ROCm installation](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/) · [Versioned wheel index](https://wheels.vllm.ai/rocm/0.34.0/rocm100/vllm/)
 
+## Mac preparation and handoff
+
+From the repository root, run the resolver with `uv` on PATH and pip available to `python3`. It checks CPython 3.12, x86-64 and Ubuntu 24.04's glibc 2.39 using the installer's ROCm index priority. A successful run prints the pinned dependency list. The Mac can run Python 3.14.
+
+```sh
+scripts/vllm/prepare.sh
+```
+
+**2026-12-06 Mac result.** The real resolver selected 254 packages in 3 min 31 s with Python 3.14.5 and uv 0.13.13 targeting Linux CPython 3.12. It selected vLLM `0.34.0+rocm100`, PyTorch `2.13.0+rocm10.0.0`, Triton `3.8.0+git669b31ac`, and ROCm `10.0.0`. These versions have dependency-resolution evidence only.
+
+The initial wheels-only attempt failed because AMD distributes the small `rocm` Python metapackage as a source archive. Preparation verifies the archive's pinned SHA-256 via pip and builds its wheel with `ROCM_SDK_TARGET_FAMILY=gfx942`. Inspection of the built metadata confirmed that its generic device extra selects the MI300X package. The rest of the stack still requires wheels and uses the original index priority. [ROCm package listing](https://wheels.vllm.ai/rocm/0.34.0/rocm100/rocm/)
+
+The vLLM wheel requests nine architecture-specific ROCm SDK device extras. HTTP headers for those nine wheels totaled 4,302,905,885 bytes before PyTorch, vLLM and the other packages. No production wheelhouse was staged. The optional bundler checks wheel compatibility across the lock, reports known outstanding bytes and missing sizes, and checks free space before copying its selected files. Resolver caches and installed files need additional space.
+
+Mac verification on Python 3.14.5 ran `PYTHONPATH=src python3 -m unittest discover -s tests -q` (109 tests, one optional test skipped). Fixtures exercised target-wheel selection, checksum rejection, retry, offline installation in a fresh environment, incremental tokenizer staging, check-only model verification, and pre-download disk-space failure. All four tokenizer checksums matched the pinned revision. Bash syntax checks passed for the helper scripts, and the new Python files parsed with the 3.12 grammar. Python 3.12 execution and GPU inference await the Linux session.
+
+After resolution succeeds, the optional commands below stage artifacts outside the checkout. Bundle creation uses Python 3.12+ with `packaging` or pip and requires curl. Keep the entire wheelhouse directory including `manifest.json`. Retrying reuses wheels whose SHA-256 matches the lock.
+
+```sh
+scripts/vllm/prepare.sh --wheelhouse "$HOME/vllm-wheels"
+scripts/models/fetch-qwen.sh --with-tokenizer "$HOME/models/Qwen2.5-0.5B-Instruct"
+scripts/models/fetch-qwen.sh --check-only --with-tokenizer "$HOME/models/Qwen2.5-0.5B-Instruct"
+```
+
+Check-only verifies the reference files offline and lists every missing or damaged file. It also works after transferring the directory. On the externally prepared Linux host, use the paths where those directories were placed. Install with `scripts/vllm/install.sh --wheelhouse /path/to/vllm-wheels`, then run `scripts/vllm/verify.sh`. Exercise offline text generation with the staged model. Record installed versions, visible GPU, model revision, attention backend and generated token count here. The doctor target is still planned.
+
 ## Installation notes
 
 These facts were checked on 2026-12-04. Confirm them during implementation.
@@ -55,7 +81,7 @@ These facts were checked on 2026-12-04. Confirm them during implementation.
 - The latest vLLM release was `v0.34.0`. Its PyPI wheels are CUDA builds, so `pip install vllm` does not give a ROCm build.
 - vLLM publishes a ROCm wheel index at `https://wheels.vllm.ai/rocm/`. It includes `vllm-0.34.0+rocm100` for Python 3.12 on x86-64, which matches the droplet's Python 3.12 and system ROCm 10.0. The same index carries AMD's own PyTorch packages per GPU architecture, including `gfx942` for the MI300X.
 - AMD also publishes Docker images as `rocm/vllm`. The newest tags were about 23 GB, with Python 3.14, PyTorch 2.14.0, and vLLM 0.32.0.
-- The ROCm vLLM wheel most likely brings its own PyTorch build. That would conflict with the pinned `torch==2.14.1+rocm7.2` in `.venv-pytorch`, so vLLM probably needs a separate environment, unlike PEFT. This is unverified.
+- The Mac resolution selected a different PyTorch build from the pinned `torch==2.14.1+rocm7.2` in `.venv-pytorch`. The helper uses a separate environment.
 
 ## Open decisions
 
@@ -64,7 +90,7 @@ These facts were checked on 2026-12-04. Confirm them during implementation.
 | Installation method | PROVISIONAL helper uses the ROCm wheel index. Other candidates are the `rocm/vllm` Docker image and a source build. |
 | Environment layout | PROVISIONAL helper uses a dedicated `.venv-vllm`. Sharing `.venv-pytorch` would require verifying package compatibility. |
 | vLLM version to pin | PROVISIONAL helper selects 0.34.0+rocm100. `v0.34.0` was the latest on 2026-12-04 |
-| Tokenizer handling | Extend the Qwen staging script with the tokenizer files, or skip the tokenizer and pass token IDs |
+| Tokenizer handling | Use the optional staged tokenizer for the probe, or skip the tokenizer and pass token IDs |
 | GPU memory share and context length | vLLM reserves most GPU memory by default, so the probe needs a bound |
 | Eager mode versus graph capture or compilation | Eager mode starts faster. Compilation exercises more of the stack but takes longer. |
 | Prompt, number of tokens, and timeouts | Engine start-up can be slow, so the timeouts must allow for it |
