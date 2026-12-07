@@ -39,12 +39,13 @@ class CliHarness(unittest.TestCase):
 
     def setUp(self):
         self.report = core_report()
-        self.added = {"llama.cpp": [], "pytorch": [], "peft": [], "diffusers": []}
+        self.added = {"llama.cpp": [], "pytorch": [], "peft": [], "diffusers": [], "comfyui": []}
         self.diagnose = self.patch("diagnose", side_effect=lambda: copy.deepcopy(self.report))
         self.llama = self.patch("check_llama_cpp", side_effect=self.fake_check("llama.cpp"))
         self.pytorch = self.patch("check_pytorch", side_effect=self.fake_check("pytorch"))
         self.peft = self.patch("check_peft", side_effect=self.fake_check("peft"))
         self.diffusers = self.patch("check_diffusers", side_effect=self.fake_check("diffusers"))
+        self.comfyui = self.patch("check_comfyui", side_effect=self.fake_check("comfyui"))
 
     def patch(self, name, **options):
         patcher = patch.object(cli, name, **options)
@@ -84,11 +85,11 @@ class ArgumentValidation(CliHarness):
             (["--list-targets", "--deep", "--model", "m.gguf"], any_model_rule),
             (["--deep"], "--deep requires --target"),
             (["--list-targets", "--deep"], "--deep requires --target"),
-            (["--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
-            (["--target", "pytorch", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
-            (["--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
-            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
-            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm"),
+            (["--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama or comfyui"),
+            (["--target", "pytorch", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama or comfyui"),
+            (["--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm or comfyui"),
+            (["--target", "llama.cpp", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm or comfyui"),
+            (["--list-targets", "--python", "python"], "--python requires --target pytorch or peft or diffusers or vllm or comfyui"),
             (["--target", "unknown"], "invalid choice: 'unknown'"),
             (["--list-targets", "--target", "llama.cpp"], "not allowed with argument"),
             (["--targ", "pytorch"], "unrecognized arguments"),
@@ -103,12 +104,22 @@ class ArgumentValidation(CliHarness):
             (["--target", "peft", "--model", "m"], peft_model_rule),
             (["--target", "llama.cpp", "--deep", "--mode", "qlora", "--model", "m.gguf"],
              "--mode requires --target peft"),
-            (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama"),
+            (["--target", "peft", "--target-path", "/opt"], "--target-path requires --target llama.cpp or ollama or comfyui"),
             (["--target", "vllm", "--deep"], "use --target vllm --deep --model DIR together"),
             (["--target", "vllm", "--model", "m"], "use --target vllm --deep --model DIR together"),
             (["--target", "diffusers", "--model", "m"], "use --target diffusers --deep --model DIR together"),
             (["--target", "diffusers", "--deep"], "use --target diffusers --deep --model DIR together"),
             (["--target", "diffusers", "--mode", "lora"], "--mode requires --target peft"),
+            (["--target", "comfyui"], "--target comfyui requires --target-path and --python"),
+            (["--target", "comfyui", "--deep"], "--target comfyui requires --target-path and --python"),
+            (["--target", "comfyui", "--python", "python"], "--target comfyui requires --target-path"),
+            (["--target", "comfyui", "--target-path", "/opt/ComfyUI"], "--target comfyui requires --python"),
+            (["--target", "comfyui", "--target-path", "/opt/ComfyUI", "--python", "python", "--model", "m"],
+             any_model_rule),
+            (["--target", "comfyui", "--target-path", "/opt/ComfyUI", "--python", "python", "--deep", "--model",
+              "m"], any_model_rule),
+            (["--target", "comfyui", "--target-path", "/opt/ComfyUI", "--python", "python", "--mode", "lora"],
+             "--mode requires --target peft"),
         ]
         for args, message in cases:
             with self.subTest(args=args):
@@ -120,6 +131,7 @@ class ArgumentValidation(CliHarness):
         self.llama.assert_not_called()
         self.pytorch.assert_not_called()
         self.peft.assert_not_called()
+        self.comfyui.assert_not_called()
 
     def test_informational_flags(self):
         code, out, _ = self.run_cli("--version")
@@ -132,10 +144,10 @@ class ArgumentValidation(CliHarness):
         self.diagnose.assert_not_called()
 
     def test_list_targets(self):
-        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\ndiffusers\nollama\nvllm\n"))
+        self.assertEqual(self.run_cli("--list-targets")[:2], (0, "llama.cpp\npytorch\npeft\ndiffusers\nollama\nvllm\ncomfyui\n"))
         code, out, _ = self.run_cli("--list-targets", "--json")
-        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm"]))
-        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm"))
+        self.assertEqual((code, json.loads(out)), (0, ["llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm", "comfyui"]))
+        self.assertEqual(cli.TARGETS, ("llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm", "comfyui"))
         self.diagnose.assert_not_called()
 
 
@@ -214,6 +226,27 @@ class Routing(CliHarness):
         self.llama.assert_not_called()
         self.pytorch.assert_not_called()
 
+    def test_comfyui_arguments(self):
+        cases = [
+            (["--target", "comfyui", "--target-path", "/opt/ComfyUI", "--python", "/opt/ComfyUI/.venv/bin/python"],
+             {"deep": False}),
+            (["--target", "comfyui", "--python", "/opt/ComfyUI/.venv/bin/python", "--target-path", "/opt/ComfyUI",
+              "--deep", "--json"], {"deep": True}),
+        ]
+        for args, keywords in cases:
+            with self.subTest(args=args):
+                self.comfyui.reset_mock()
+                self.assertEqual(self.run_cli(*args)[0], 0)
+                self.comfyui.assert_called_once()
+                call = self.comfyui.call_args
+                self.assertEqual(call.args[1:], ("/opt/ComfyUI", "/opt/ComfyUI/.venv/bin/python"))
+                self.assertEqual(call.kwargs, keywords)
+                self.assertEqual(call.args[0]["target"], "comfyui")
+        self.assertIn("Functional ComfyUI verdict: ready",
+                      self.run_cli("--target", "comfyui", "--target-path", "/opt", "--python", "py", "--deep")[1])
+        self.pytorch.assert_not_called()
+        self.diffusers.assert_not_called()
+
     def test_target_findings_are_summarized(self):
         self.added["pytorch"] = [finding("pytorch.devices", "FAIL"), finding("pytorch.functional", "SKIP")]
         code, out, _ = self.run_cli("--target", "pytorch", "--json")
@@ -242,9 +275,10 @@ class JsonOutput(CliHarness):
                 self.assertEqual(json.loads(out)["exit_code"], expected)
 
     def test_target_is_recorded(self):
+        required = {"comfyui": ["--target-path", "/opt/ComfyUI", "--python", "python"]}
         for target in cli.TARGETS:
             with self.subTest(target=target):
-                report = json.loads(self.run_cli("--target", target, "--json")[1])
+                report = json.loads(self.run_cli("--target", target, *required.get(target, []), "--json")[1])
                 self.assertEqual(report["target"], target)
 
 

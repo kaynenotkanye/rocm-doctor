@@ -97,7 +97,7 @@ class TargetTests(unittest.TestCase):
         with patch.object(cli, "diagnose", side_effect=AssertionError), contextlib.redirect_stderr(io.StringIO()):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.main(["--list-targets"]), 0)
-                self.assertEqual(out.getvalue().splitlines(), ["llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm"])
+                self.assertEqual(out.getvalue().splitlines(), ["llama.cpp", "pytorch", "peft", "diffusers", "ollama", "vllm", "comfyui"])
             for args in [["--target", "unknown"], ["--target-path", "/tmp"],
                          ["--list-targets", "--target", "llama.cpp"]]:
                 with self.assertRaises(SystemExit) as error:

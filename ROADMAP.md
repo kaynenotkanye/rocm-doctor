@@ -8,7 +8,7 @@ The current CLI version is **0.5.0**. Live validations use an AMD Instinct MI300
 | [MVP-2](MVP-2.md) | Implemented | 0.2.0 | `llama.cpp` executable and HIP device checks |
 | [MVP-3](MVP-3.md) | Implemented | 0.3.0 | Opt-in `llama.cpp` inference and verified HIP offload with a local GGUF |
 | [MVP-4](MVP-4.md) | Implemented | 0.4.0 | `pytorch` environment and HIP device checks with an optional GPU forward and backward probe |
-| [MVP-5](MVP-5.md) | Planned | 1.0.0 | ComfyUI installation, dependency, and GPU visibility diagnostics |
+| [MVP-5](MVP-5.md) | Implemented, awaiting MI300X validation | 1.0.0 | ComfyUI installation, dependency, and GPU visibility diagnostics, with an opt-in check of ComfyUI's device selection and server startup |
 | [MVP-6](MVP-6.md) | Implemented and validated | TBD | Language-model LoRA fine-tuning smoke test |
 | [MVP-6.5](MVP-6.5.md) | Implemented and validated | TBD | Language-model QLoRA fine-tuning smoke test (4-bit base model) |
 | [MVP-7](MVP-7.md) | Validated on MI300X | TBD | Diffusers environment checks and an optional local GPU denoising step |
